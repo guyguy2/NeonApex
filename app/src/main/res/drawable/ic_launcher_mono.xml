@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Monochrome themed layer: bold single-color silhouette with crisp negative space -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.82"
+        android:scaleY="0.82"
+        android:translateY="1.5">
+        <!-- Left and right flanking speed fins -->
+        <path
+            android:fillColor="#000000"
+            android:pathData="M27,69 L33.5,56 L36.8,56 L30.3,69 Z" />
+        <path
+            android:fillColor="#000000"
+            android:pathData="M81,69 L74.5,56 L71.2,56 L77.7,69 Z" />
+        <!-- Upper Apex "A" crown legs (leaves gap above crossbar for crisp small-size legibility) -->
+        <path
+            android:fillColor="#000000"
+            android:pathData="M54,25 L70.2,59 L58.8,59 L54,47.5 L49.2,59 L37.8,59 Z" />
+        <!-- Lower left and right leg anchors below crossbar -->
+        <path
+            android:fillColor="#000000"
+            android:pathData="M33.2,69.5 L44.9,69.5 L43,74 L30.5,74 Z" />
+        <path
+            android:fillColor="#000000"
+            android:pathData="M63.1,69.5 L74.8,69.5 L77.5,74 L65,74 Z" />
+        <!-- Floating speed crossbar -->
+        <path
+            android:fillColor="#000000"
+            android:pathData="M35.5,61.5 L72.5,61.5 L75.2,67.5 L32.8,67.5 Z" />
+    </group>
+</vector>

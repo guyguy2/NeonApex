@@ -1,0 +1,33 @@
+Carve through rain-slicked neon expressways and sunlit coastal loops at over 350 km/h in Neon Apex, a crisp offline-first 3D arcade highway racer built for instant 1-to-3-minute runs on Android.
+
+Drift corners to charge nitro, slipstream behind rival traffic, chain near-miss combos, hit glowing boost pads, and tear through emerald checkpoint gates before the clock runs out.
+
+6-CIRCUIT ARCADE TOUR & MODES
+- 6 Original Circuits: Race Harbor Dusk, Solar Sprint, Midnight Apex, Rainline Express, Chrome Viaduct, and Apex Grand Circuit across night, overcast dawn, and sunlit daytime lighting.
+- Arcade Tour: Beat checkpoint countdowns to earn Bronze, Silver, Gold, or Apex medals and unlock the next circuit.
+- Time Trial & Ghost Car: Chase personal best splits against a local holographic Ghost Car recorded on your device.
+- Endless Highway: Push for maximum survival distance as rival pace escalates and skies cycle dynamically.
+- Pipeline Showcase: Explore the real-time 6-pillar OpenGL ES 3.0 rendering pipeline with interactive shader and color-grade controls.
+
+ARCADE DRIVING DEPTH
+- 3-2-1-GO Launch Boost: Time your boost on green for an instant launch surge and bonus nitro.
+- Drift, Draft & Near-Misses: Build nitro by drifting and slipstreaming, then weave past rivals for x1 to x5 combo multipliers and clean-lap bonuses.
+- Fair Rival Telegraphing: Rivals flash amber lane-change indicators ahead of every weave.
+
+ZERO-IAP EARNABLE GARAGE
+- Unlock 6 clearcoat paint schemes, 6 underglow and taillight accents, 4 rim glow styles, and 2 bonus color-grade filters solely by earning medals, clean laps, near-misses, and distance milestones.
+
+PROCEDURAL SYNTHWAVE RADIO & 3D VISUALS
+- 4 Built-In Radio Stations: Real-time zero-asset synthesized music featuring Synthwave Drive, Tokyo Rain, Turbo Pulse, and Midnight Bass, plus Off.
+- Custom OpenGL ES 3.0 Engine: Planar wet-asphalt reflections, instanced neon skylines, procedural PBR surfaces, dual-scale HDR bloom, volumetric headlights, and 3D LUT color grading.
+- Quality Tiers: Choose Battery, Balanced, or Ultra to match your device.
+
+CONTROLS, AUDIO & ACCESSIBILITY
+- Touch Controls: Switch between Touch Buttons and an analog Drag Slider, tune steering sensitivity, or swap left/right layouts for left-handed comfort.
+- Mix & Comfort: Independent Music and SFX volume sliders, optional haptics, Reduced Motion, Reduced Shake, and Reduced Chromatic settings.
+- Mobile-Ready Flow: Automatic pause on background, predictive Back navigation, and safe display-cutout insets.
+
+100% OFFLINE & AD-FREE
+Zero ads, zero accounts, zero tracking, zero in-app purchases, and zero internet permission required. Your progress, Ghost Car replays, Garage unlocks, and settings stay privately on your device.
+
+Source code & feedback: https://github.com/guyguy2/NeonApex

@@ -1,13 +1,80 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Smooth midnight-to-dusk neon sky gradient -->
+    <path android:pathData="M0,0h108v64h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="0"
+                android:endX="54"
+                android:endY="64">
+                <item android:offset="0.0" android:color="#060A16" />
+                <item android:offset="0.52" android:color="#0D1430" />
+                <item android:offset="0.82" android:color="#1C153B" />
+                <item android:offset="1.0" android:color="#31194F" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Soft magenta-violet atmospheric glow dome on the horizon -->
     <path
-        android:fillColor="#080C18"
-        android:pathData="M0,0h108v108h-108z" />
+        android:fillColor="#44FF2E93"
+        android:pathData="M14,64 C28,48 80,48 94,64 Z" />
+    <!-- Wet reflective asphalt deck gradient -->
+    <path android:pathData="M0,64h108v44h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="64"
+                android:endX="54"
+                android:endY="108">
+                <item android:offset="0.0" android:color="#141E3E" />
+                <item android:offset="0.32" android:color="#0A1023" />
+                <item android:offset="1.0" android:color="#050812" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Subtle horizon skyline silhouettes flanking the highway -->
     <path
-        android:fillColor="#111C38"
-        android:pathData="M0,62L108,62L108,108L0,108z" />
+        android:fillColor="#0C142B"
+        android:pathData="M5,64V44h8v20z M15,64V35h7v29z M24,64V48h6v16z M78,64V46h6v18z M86,64V33h7v31z M95,64V42h8v22z" />
+    <!-- Tiny neon window strips on side skyline -->
+    <path
+        android:fillColor="#7000E5FF"
+        android:pathData="M17,39h3v1.6h-3z M17,43h3v1.6h-3z M17,47h3v1.6h-3z M88,37h3v1.6h-3z M88,41h3v1.6h-3z M88,45h3v1.6h-3z" />
+    <path
+        android:fillColor="#70FF2E93"
+        android:pathData="M7,48h4v1.6h-4z M97,46h4v1.6h-4z M80,50h3v1.6h-3z M26,52h2.5v1.6h-2.5z" />
+    <!-- Crisp cyan horizon line -->
+    <path
+        android:fillColor="#A000E5FF"
+        android:pathData="M0,63.3h108v1.4h-108z" />
+    <!-- Converging perspective highway rails -->
+    <path
+        android:fillColor="#6600E5FF"
+        android:pathData="M48,64 L49.4,64 L11,108 L4,108 Z" />
+    <path
+        android:fillColor="#6600E5FF"
+        android:pathData="M58.6,64 L60,64 L104,108 L97,108 Z" />
+    <!-- Inner wet magenta reflection streaks -->
+    <path
+        android:fillColor="#44FF2E93"
+        android:pathData="M50.6,64 L52.0,64 L33,108 L26,108 Z" />
+    <path
+        android:fillColor="#44FF2E93"
+        android:pathData="M56.0,64 L57.4,64 L82,108 L75,108 Z" />
+    <!-- Center dashed highway markings -->
+    <path
+        android:fillColor="#7A22D3EE"
+        android:pathData="M53.3,68.5h1.4l0.5,4.8h-2.4z M52.7,77h2.6l0.7,6.8h-4z M51.9,88.5h4.2l0.9,9.5h-6z" />
+    <!-- Soft radial reflection pool under emblem on wet tarmac -->
+    <path
+        android:fillColor="#3000E5FF"
+        android:pathData="M31,73 L77,73 L83,81 L25,81 Z" />
 </vector>

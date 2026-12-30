@@ -1,0 +1,6 @@
+Initial release of Neon Apex!
+- 6-circuit Arcade Tour (night, dawn, and daytime) with Bronze, Silver, Gold, and Apex medals.
+- Time Trial with local holographic Ghost Car replays, Endless Highway mode, and Pipeline Showcase.
+- 3-2-1-GO launch boost, drift-charged nitro, near-miss combos (x1-x5), and slipstream drafting.
+- Zero-IAP Earnable Garage with paints, underglow, rims, and bonus filters.
+- 4 built-in synthwave radio stations, haptics, and comfort options. 100% offline, no ads.

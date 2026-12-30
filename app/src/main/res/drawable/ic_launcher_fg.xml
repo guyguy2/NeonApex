@@ -4,10 +4,63 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#00E5FF"
-        android:pathData="M54,24 L78,76 L64,76 L54,52 L44,76 L30,76 Z" />
-    <path
-        android:fillColor="#FF2E93"
-        android:pathData="M42,66 L66,66 L69,73 L39,73 Z" />
+    <!-- Comfortably inside the 66dp adaptive safe circle (radius 33 around 54,54) -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.82"
+        android:scaleY="0.82"
+        android:translateY="1.5">
+        <!-- Subtle dark contrast backing for clean edge separation over horizon -->
+        <path
+            android:fillColor="#8C070B18"
+            android:pathData="M54,23.5 L80,75.5 L62,75.5 L54,57 L46,75.5 L28,75.5 Z" />
+        <!-- Wet reflection shadow beneath main A emblem -->
+        <path
+            android:fillColor="#5000E5FF"
+            android:pathData="M33,76.5 L44.5,76.5 L46.5,81.5 L37.5,81.5 Z" />
+        <path
+            android:fillColor="#5000E5FF"
+            android:pathData="M63.5,76.5 L75,76.5 L70.5,81.5 L61.5,81.5 Z" />
+        <path
+            android:fillColor="#44FF2E93"
+            android:pathData="M42.5,77.2 L65.5,77.2 L63.5,80.2 L44.5,80.2 Z" />
+        <!-- Flanking aero speed-fin chevrons -->
+        <path
+            android:fillColor="#22D3EE"
+            android:pathData="M27,69 L33.5,56 L36.8,56 L30.3,69 Z" />
+        <path
+            android:fillColor="#22D3EE"
+            android:pathData="M81,69 L74.5,56 L71.2,56 L77.7,69 Z" />
+        <!-- Primary sculpted Apex "A" left leg (electric cyan outer + bright inner bevel) -->
+        <path
+            android:fillColor="#00D9F5"
+            android:pathData="M54,25 L54,48 L43,74 L30.5,74 Z" />
+        <path
+            android:fillColor="#84F5FF"
+            android:pathData="M54,25 L54,39 L40.2,69 L35.8,69 Z" />
+        <!-- Primary sculpted Apex "A" right leg (rich cyan outer + sky-teal bevel) -->
+        <path
+            android:fillColor="#00B8D9"
+            android:pathData="M54,25 L77.5,74 L65,74 L54,48 Z" />
+        <path
+            android:fillColor="#38E8FF"
+            android:pathData="M54,25 L72.2,69 L67.8,69 L54,39 Z" />
+        <!-- Crisp inner dark cutout highlight separating legs -->
+        <path
+            android:fillColor="#090F1F"
+            android:pathData="M54,47 L60.2,61 L47.8,61 Z" />
+        <!-- Dynamic hot magenta speed crossbar slicing across legs -->
+        <path
+            android:fillColor="#FF2E93"
+            android:pathData="M35.5,61 L72.5,61 L75.2,67.5 L32.8,67.5 Z" />
+        <!-- Specular pink highlight along top edge of crossbar -->
+        <path
+            android:fillColor="#FF8AC4"
+            android:pathData="M36.3,61 L71.7,61 L72.4,62.8 L35.6,62.8 Z" />
+        <!-- Crisp diamond peak accent at apex tip -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M54,25 L56.8,31.2 L54,34 L51.2,31.2 Z" />
+    </group>
 </vector>

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy - Neon Apex</title>
+  <meta name="description" content="Privacy Policy for Neon Apex Android game by HappyPuppyApps.">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #4b5563;
+      --border: #cbd5e1;
+      --accent: #0077a8;
+      --badge-bg: #e0f7fc;
+      --badge-text: #005b7f;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1020;
+        --card: #11182c;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --border: #2b3a5c;
+        --accent: #22d3ee;
+        --badge-bg: #17253e;
+        --badge-text: #22d3ee;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px 28px;
+    }
+    .badge {
+      display: inline-block;
+      background: var(--badge-bg);
+      color: var(--badge-text);
+      font-weight: 700;
+      font-size: 0.85rem;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.9rem;
+      line-height: 1.25;
+    }
+    .meta {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    h2 {
+      margin: 28px 0 8px;
+      font-size: 1.2rem;
+      line-height: 1.35;
+    }
+    p, li {
+      font-size: 1rem;
+    }
+    ul {
+      padding-left: 22px;
+    }
+    a {
+      color: var(--accent);
+      word-break: break-word;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 24px 0;
+    }
+    footer {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="badge">HappyPuppyApps &middot; 100% Offline Android Game</div>
+    <h1>Neon Apex - Privacy Policy</h1>
+    <p class="meta">
+      <strong>Package:</strong> <code>com.happypuppy.neonapex</code><br>
+      <strong>Effective date:</strong> 2026-12-30 &middot; <strong>Last updated:</strong> 2026-12-30
+    </p>
+
+    <hr>
+
+    <h2>Summary</h2>
+    <p>
+      <strong>Neon Apex does not collect, transmit, or share any personal data.</strong>
+      The game is 100% offline, requests no internet permission, and contains zero advertisements,
+      zero user accounts, zero in-app purchases, and zero analytics or tracking SDKs.
+    </p>
+
+    <h2>Data We Collect</h2>
+    <p><strong>None.</strong> Neon Apex does not collect:</p>
+    <ul>
+      <li>Personal information (name, email, phone number, or address)</li>
+      <li>Device or advertising identifiers (Advertising ID, IMEI, MAC address, or IP address)</li>
+      <li>Gameplay telemetry, lap times, scores, or usage analytics</li>
+      <li>Crash reports or diagnostics</li>
+      <li>Location, contacts, camera, microphone, or external storage files</li>
+    </ul>
+
+    <h2>Data We Share</h2>
+    <p>
+      <strong>None.</strong> Because Neon Apex collects nothing and has no network access,
+      no data is ever shared with third parties.
+    </p>
+
+    <h2>Data Stored Locally on Your Device</h2>
+    <p>
+      All game data stays strictly inside private app storage on your device
+      (<code>neon_apex_save.json</code> with a local <code>.bak</code> backup copy, plus private
+      Android preferences <code>neon_apex_save_v1</code> and one-time read migration from
+      <code>neon_apex_prefs</code> if present):
+    </p>
+    <ul>
+      <li><strong>Game progress:</strong> Track unlocks, best medals (Bronze, Silver, Gold, Apex), best finish times, best lap splits, best scores, Endless Highway distance and score records, and lifetime gameplay counters (total distance, races, near-misses, clean laps, and perfect launches).</li>
+      <li><strong>Ghost Car replays:</strong> Compact local spline keyframes representing your personal best Time Trial runs on each track.</li>
+      <li><strong>Garage unlocks:</strong> Unlocked and equipped clearcoat paint schemes, underglow accents, rim glow styles, and bonus color-grading filters earned through gameplay.</li>
+      <li><strong>Preferences:</strong> Audio mute and Music/SFX volume levels, default radio station, control layout (Touch Buttons or Drag Slider), steering sensitivity, left/right swap, haptics toggle, graphics quality tier, color grade override, comfort settings (Reduced Motion, Reduced Shake, Reduced Chromatic), FPS telemetry toggle, Pipeline Inspector toggle, and onboarding completion flag.</li>
+      <li><strong>Generated audio cache:</strong> Procedural sound effect waveforms (<code>neon_sfx_*.wav</code>) synthesized locally on your device inside private app storage for offline playback.</li>
+    </ul>
+    <p>
+      Android Auto Backup is explicitly disabled (<code>android:allowBackup="false"</code>), so
+      your save file is not uploaded to cloud backup services by the app. HappyPuppyApps does not
+      operate any backend server and never receives or accesses your local data.
+    </p>
+    <p>
+      You can erase all saved progress, medals, best times, ghost replays, and Garage unlocks
+      in-game using <strong>Settings &rarr; Reset Progress &amp; Best Times</strong> (confirmed with
+      a two-step dialog; player preferences are preserved), or delete all locally stored files
+      including preferences at any time by clearing app storage in Android Settings or
+      uninstalling the game.
+    </p>
+
+    <h2>Permissions &amp; Hardware Features</h2>
+    <p>Neon Apex declares only one local Android permission and one graphics feature requirement:</p>
+    <ul>
+      <li><code>VIBRATE</code> - provides optional tactile haptic feedback for UI taps, countdown lights, near-misses, boosts, checkpoints, and collisions (can be disabled in Settings).</li>
+      <li><code>glEsVersion 0x00030000</code> (required) - OpenGL ES 3.0 used locally to render the 3D highway racing visuals, reflections, lighting, and shaders.</li>
+    </ul>
+    <p>
+      The game does <strong>not</strong> request <code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>,
+      location, storage, camera, microphone, or any other sensitive permissions.
+    </p>
+
+    <h2>External Links</h2>
+    <p>
+      Inside the <strong>About</strong> screen, you may optionally tap links to open this Privacy
+      Policy or the Google Play Store listing. Those links simply hand off a URL to your device's
+      web browser or Google Play app; Neon Apex itself makes zero network requests.
+    </p>
+
+    <h2>Third-Party Libraries</h2>
+    <p>
+      Neon Apex is built with the offline open-source libGDX game framework (1.14.2) and Kotlin.
+      None of these components collect user data or transmit information off your device.
+    </p>
+
+    <h2>Children's Privacy</h2>
+    <p>
+      Neon Apex does not knowingly collect any personal information from anyone, including
+      children under 13. The game contains no ads, accounts, chat, or network tracking.
+    </p>
+
+    <h2>Changes to This Policy</h2>
+    <p>
+      If a future version of Neon Apex changes how data is handled, this Privacy Policy will be
+      updated before release with a new effective date at the top of this page.
+    </p>
+
+    <h2>Contact</h2>
+    <p>
+      Questions about this Privacy Policy? Open an issue on GitHub at
+      <a href="https://github.com/guyguy2/NeonApex/issues">https://github.com/guyguy2/NeonApex/issues</a>
+      or email <a href="mailto:happypuppydev@gmail.com">happypuppydev@gmail.com</a>.
+    </p>
+
+    <footer>
+      Published by <strong>HappyPuppyApps</strong> &middot;
+      <a href="https://github.com/guyguy2/NeonApex">Source code on GitHub</a>
+    </footer>
+  </main>
+</body>
+</html>
