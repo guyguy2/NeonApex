@@ -179,6 +179,7 @@ class HudOverlay(
     private var radioToastMuted: Boolean = false
     private var uiClock: Float = 0f
     private var resultsAnimTimer: Float = 0f
+    private var greenLightTimer: Float = 0f
     private var lastRenderedPhase: GamePhase = GamePhase.SPLASH
 
     // Driving pad touch state
@@ -1134,7 +1135,15 @@ class HudOverlay(
             if (phase == GamePhase.LEVEL_CLEAR || phase == GamePhase.TIME_UP) {
                 resultsAnimTimer = 0f
             }
+            if (lastRenderedPhase == GamePhase.COUNTDOWN && phase == GamePhase.PLAYING) {
+                greenLightTimer = StartLightState.GREEN_TOTAL_SEC
+            } else if (phase != GamePhase.PLAYING && phase != GamePhase.PAUSED) {
+                greenLightTimer = 0f
+            }
             lastRenderedPhase = phase
+        }
+        if (phase == GamePhase.PLAYING && greenLightTimer > 0f) {
+            greenLightTimer = (greenLightTimer - dt).coerceAtLeast(0f)
         }
         if (phase == GamePhase.LEVEL_CLEAR || phase == GamePhase.TIME_UP) {
             resultsAnimTimer += dt
@@ -1193,7 +1202,11 @@ class HudOverlay(
         val pulse = if (isLowTime && !reducedMotion) 0.5f + 0.5f * sin(sim.elapsedTime * 12f) else 0f
         val showSplitChip = isTimeTrial && phase == GamePhase.PLAYING
         val showCombo = !isTimeTrial && phase == GamePhase.PLAYING && (sim.comboTimer > 0f || sim.comboMultiplier > 1)
-        val showBanner = phase == GamePhase.PLAYING && sim.bannerTimer > 0f && sim.bannerText.isNotEmpty()
+        val lightStage = StartLightState.stageFor(phase, sim.countdownRemaining, greenLightTimer)
+        val lightAlpha = StartLightState.computeAlpha(lightStage, greenLightTimer, reducedMotion)
+        val lightPulse = StartLightState.computeBeatPulse(lightStage, sim.countdownRemaining, greenLightTimer, reducedMotion)
+        val suppressGoBanner = sim.bannerText == LABEL_GO && lightStage == StartLightStage.GREEN
+        val showBanner = phase == GamePhase.PLAYING && !suppressGoBanner && sim.bannerTimer > 0f && sim.bannerText.isNotEmpty()
         val showPopup = phase == GamePhase.PLAYING && !showBanner && sim.lastPopupTimer > 0f && sim.lastPopupText.isNotEmpty()
         val showOnboarding = phase == GamePhase.PLAYING && onboarding != null && onboarding.visible
         val showRadioToast = phase == GamePhase.PLAYING && radioToastTimer > 0f
@@ -1422,19 +1435,44 @@ class HudOverlay(
         // 1G. Phase Overlays (COUNTDOWN / PAUSED / LEVEL_CLEAR / TIME_UP / SETTINGS / menu shells)
         when (phase) {
             GamePhase.COUNTDOWN -> {
-                tmpColor.set(COL_SCRIM.r, COL_SCRIM.g, COL_SCRIM.b, 0.36f)
+                tmpColor.set(COL_SCRIM.r, COL_SCRIM.g, COL_SCRIM.b, 0.18f)
                 shapes.color = tmpColor
                 shapes.rect(0f, 0f, m.worldWidth, m.worldHeight)
-                shapes.color = COL_MODAL_CARD
-                UiIcons.drawRoundedRectFilled(shapes, m.safeCenterX - 96f, m.safeCenterY - 72f, 192f, 144f, 16f)
-                shapes.color = COL_ACCENT_PRIMARY
-                UiIcons.drawRoundedRectBorder(shapes, m.safeCenterX - 96f, m.safeCenterY - 72f, 192f, 144f, 16f, 2f)
             }
             GamePhase.PAUSED -> drawPauseModalShapes(l)
             GamePhase.LEVEL_CLEAR -> drawClearModalShapes(l, results, reducedMotion)
             GamePhase.TIME_UP -> drawTimeUpModalShapes(l)
             GamePhase.PLAYING, GamePhase.SETTINGS, GamePhase.ABOUT, GamePhase.TRACK_SELECT -> Unit
             else -> drawGenericShellShapes(phase, l, m)
+        }
+
+        // 1H. Racing start-light gantry (visible during COUNTDOWN and brief PLAYING green hold)
+        if (lightStage != StartLightStage.HIDDEN) {
+            // Sit cleanly above the player car silhouette while keeping >= 12f below bannerCard.
+            val maxGantryCy = l.bannerCard.y - 74f
+            val gantryCy = (m.safeCenterY + 26f).coerceAtMost(maxGantryCy)
+            UiIcons.drawStartLightGantry(
+                shapes = shapes,
+                centerX = m.safeCenterX,
+                centerY = gantryCy,
+                stage = lightStage,
+                alpha = lightAlpha,
+                beatPulse = lightPulse,
+                daytime = daytime,
+                scratchColor = tmpColor,
+                housingColor = COL_LIGHT_HOUSING,
+                bezelBorderColor = if (daytime) COL_LIGHT_BEZEL_DAY else COL_LIGHT_BEZEL_NIGHT,
+                socketColor = COL_LIGHT_SOCKET,
+                socketRingColor = COL_LIGHT_SOCKET_RING,
+                redColor = COL_LIGHT_RED,
+                redCoreColor = COL_LIGHT_RED_CORE,
+                amberColor = COL_LIGHT_AMBER,
+                amberCoreColor = COL_LIGHT_AMBER_CORE,
+                greenColor = COL_LIGHT_GREEN,
+                greenCoreColor = COL_LIGHT_GREEN_CORE,
+                glyphDarkColor = COL_LIGHT_GLYPH,
+                shadowColor = COL_LIGHT_SHADOW,
+            )
         }
 
         shapes.end()
@@ -1520,16 +1558,7 @@ class HudOverlay(
 
         // Phase overlay text
         when (phase) {
-            GamePhase.COUNTDOWN -> {
-                val countText = if (sim.bannerText.isNotEmpty()) sim.bannerText else LABEL_3
-                bigFont.color = COL_ACCENT_PRIMARY
-                glyphLayout.setText(bigFont, countText)
-                bigFont.draw(batch, countText, m.safeCenterX - glyphLayout.width * 0.5f, m.safeCenterY + glyphLayout.height * 0.5f + 16f)
-
-                smallFont.color = COL_TEXT_PRIMARY
-                glyphLayout.setText(smallFont, LABEL_GET_READY)
-                smallFont.draw(batch, LABEL_GET_READY, m.safeCenterX - glyphLayout.width * 0.5f, m.safeCenterY - 36f)
-            }
+            GamePhase.COUNTDOWN -> Unit // Start-light gantry replaces 3-2-1 text
             GamePhase.PAUSED -> drawPauseModalText(sim, config, l)
             GamePhase.LEVEL_CLEAR -> drawClearModalText(sim, results, records, l)
             GamePhase.TIME_UP -> drawTimeUpModalText(sim, records, l)
@@ -3576,6 +3605,21 @@ class HudOverlay(
         private val COL_ACCENT_SUCCESS = Color(0.204f, 0.827f, 0.600f, 1.0f) // #34D399
         private val COL_ACCENT_SUCCESS_STRONG = Color(0.204f, 0.827f, 0.600f, 0.95f)
 
+        // Start-light gantry palette (high-contrast on both night neon and daytime Solar Sprint)
+        private val COL_LIGHT_SHADOW = Color(0.015f, 0.025f, 0.055f, 1.0f)
+        private val COL_LIGHT_HOUSING = Color(0.039f, 0.055f, 0.106f, 1.0f) // #0A0E1B
+        private val COL_LIGHT_BEZEL_NIGHT = Color(0.361f, 0.467f, 0.675f, 1.0f) // #5C77AC
+        private val COL_LIGHT_BEZEL_DAY = Color(0.886f, 0.910f, 0.941f, 1.0f) // #E2E8F0
+        private val COL_LIGHT_SOCKET = Color(0.082f, 0.110f, 0.180f, 1.0f) // #151C2E
+        private val COL_LIGHT_SOCKET_RING = Color(0.278f, 0.333f, 0.412f, 1.0f) // #475569
+        private val COL_LIGHT_RED = Color(1.0f, 0.21f, 0.32f, 1.0f)
+        private val COL_LIGHT_RED_CORE = Color(1.0f, 0.72f, 0.77f, 1.0f)
+        private val COL_LIGHT_AMBER = Color(0.98f, 0.69f, 0.08f, 1.0f)
+        private val COL_LIGHT_AMBER_CORE = Color(1.0f, 0.92f, 0.56f, 1.0f)
+        private val COL_LIGHT_GREEN = Color(0.08f, 0.89f, 0.56f, 1.0f)
+        private val COL_LIGHT_GREEN_CORE = Color(0.75f, 1.0f, 0.89f, 1.0f)
+        private val COL_LIGHT_GLYPH = Color(0.039f, 0.055f, 0.106f, 1.0f)
+
         private val COL_BRAKE = Color(1.0f, 0.42f, 0.18f, 1.0f)
         private val COL_BRAKE_ICON = Color(1.0f, 0.72f, 0.42f, 1.0f)
         private val COL_NITRO_BOOST = Color(1.0f, 0.18f, 0.64f, 1.0f)
@@ -3665,8 +3709,7 @@ class HudOverlay(
 
         // Constant UI copy strings (zero per-frame allocations)
         private const val LABEL_KMH = "KM/H"
-        private const val LABEL_3 = "3"
-        private const val LABEL_GET_READY = "GET READY"
+        private const val LABEL_GO = "GO!"
         private const val LABEL_PIPELINE_TITLE = "6-PILLAR 3D PIPELINE"
         private const val LABEL_ON = "ON"
         private const val LABEL_OFF = "OFF"

@@ -656,4 +656,178 @@ object UiIcons {
         shapes.color = startColor
         shapes.rectLine(startTick[0], startTick[1], startTick[2], startTick[3], 4.2f)
     }
+
+    /**
+     * Renders a horizontal 4-pod arcade racing start-light gantry ([RED] [RED] [AMBER] [GREEN]).
+     * Zero heap allocations: caller supplies pre-allocated colors and updates [scratchColor].
+     *
+     * Colorblind-safe non-color cues:
+     * - Distinct left-to-right lens positions (1 -> 2 -> 3 -> 4).
+     * - Bright outer ring, inner hot-core, and active base bar vs dark recessed unlit sockets.
+     * - Distinct silhouette glyphs inside lit lenses: stop bar (Red), caution diamond (Amber),
+     *   and forward launch chevron (Green).
+     */
+    fun drawStartLightGantry(
+        shapes: ShapeRenderer,
+        centerX: Float,
+        centerY: Float,
+        stage: StartLightStage,
+        alpha: Float,
+        beatPulse: Float,
+        daytime: Boolean,
+        scratchColor: Color,
+        housingColor: Color,
+        bezelBorderColor: Color,
+        socketColor: Color,
+        socketRingColor: Color,
+        redColor: Color,
+        redCoreColor: Color,
+        amberColor: Color,
+        amberCoreColor: Color,
+        greenColor: Color,
+        greenCoreColor: Color,
+        glyphDarkColor: Color,
+        shadowColor: Color,
+    ) {
+        if (stage == StartLightStage.HIDDEN || alpha <= 0.01f) return
+
+        val housingW = 364f
+        val housingH = 104f
+        val housingX = centerX - housingW * 0.5f
+        val housingY = centerY - housingH * 0.5f
+        val radius = 18f
+        val podSpacing = 82f
+        val podRadius = 27f
+        val podCy = centerY + 3f
+
+        // Soft drop shadow behind housing for crisp readability on daytime skies
+        scratchColor.set(shadowColor.r, shadowColor.g, shadowColor.b, (if (daytime) 0.58f else 0.42f) * alpha)
+        shapes.color = scratchColor
+        drawRoundedRectFilled(shapes, housingX - 4f, housingY - 5f, housingW + 8f, housingH + 8f, radius + 3f)
+
+        // Compact overhead gantry mounting brackets
+        val mountW = 26f
+        val mountH = 10f
+        val mountY = housingY + housingH - 1f
+        scratchColor.set(housingColor.r, housingColor.g, housingColor.b, 0.96f * alpha)
+        shapes.color = scratchColor
+        shapes.rect(centerX - 116f - mountW * 0.5f, mountY, mountW, mountH)
+        shapes.rect(centerX + 116f - mountW * 0.5f, mountY, mountW, mountH)
+        scratchColor.set(bezelBorderColor.r, bezelBorderColor.g, bezelBorderColor.b, 0.85f * alpha)
+        shapes.color = scratchColor
+        shapes.rect(centerX - 116f - mountW * 0.5f, mountY + mountH - 2f, mountW, 2f)
+        shapes.rect(centerX + 116f - mountW * 0.5f, mountY + mountH - 2f, mountW, 2f)
+
+        // Main dark anodized gantry housing + crisp outer border
+        scratchColor.set(housingColor.r, housingColor.g, housingColor.b, (if (daytime) 0.98f else 0.95f) * alpha)
+        shapes.color = scratchColor
+        drawRoundedRectFilled(shapes, housingX, housingY, housingW, housingH, radius)
+
+        val borderColor = if (stage.greenLit) greenColor else bezelBorderColor
+        scratchColor.set(borderColor.r, borderColor.g, borderColor.b, (if (stage.greenLit || daytime) 0.98f else 0.85f) * alpha)
+        shapes.color = scratchColor
+        drawRoundedRectBorder(shapes, housingX, housingY, housingW, housingH, radius, if (stage.greenLit || daytime) 3f else 2.2f)
+
+        // Thin divider rails separating the 4 recessed pods
+        scratchColor.set(socketRingColor.r, socketRingColor.g, socketRingColor.b, 0.40f * alpha)
+        shapes.color = scratchColor
+        shapes.rect(centerX - podSpacing - 1f, housingY + 14f, 2f, housingH - 28f)
+        shapes.rect(centerX - 1f, housingY + 14f, 2f, housingH - 28f)
+        shapes.rect(centerX + podSpacing - 1f, housingY + 14f, 2f, housingH - 28f)
+
+        for (i in 0 until 4) {
+            val podCx = centerX + (i - 1.5f) * podSpacing
+            val lit = when (i) {
+                0 -> stage.redOneLit
+                1 -> stage.redTwoLit
+                2 -> stage.amberLit
+                else -> stage.greenLit
+            }
+            val lensColor = when (i) {
+                0, 1 -> redColor
+                2 -> amberColor
+                else -> greenColor
+            }
+            val coreColor = when (i) {
+                0, 1 -> redCoreColor
+                2 -> amberCoreColor
+                else -> greenCoreColor
+            }
+
+            // Outer visor bevel above each socket
+            scratchColor.set(socketRingColor.r, socketRingColor.g, socketRingColor.b, (if (lit) 0.55f else 0.30f) * alpha)
+            shapes.color = scratchColor
+            shapes.rect(podCx - podRadius * 0.72f, podCy + podRadius + 3f, podRadius * 1.44f, 3f)
+
+            if (lit) {
+                // Multi-layer glow halo (extra bloom on green GO and beat flash when motion enabled)
+                val greenBonus = if (i == 3) 6f else 0f
+                val pulseR = beatPulse * 6f
+                scratchColor.set(lensColor.r, lensColor.g, lensColor.b, (if (i == 3) 0.24f else 0.16f) * alpha)
+                shapes.color = scratchColor
+                shapes.circle(podCx, podCy, podRadius + 13f + greenBonus + pulseR, 28)
+
+                scratchColor.set(lensColor.r, lensColor.g, lensColor.b, (if (i == 3) 0.38f else 0.28f) * alpha)
+                shapes.color = scratchColor
+                shapes.circle(podCx, podCy, podRadius + 6f + greenBonus * 0.4f + pulseR * 0.5f, 28)
+
+                // High-contrast bright outer ring
+                scratchColor.set(coreColor.r, coreColor.g, coreColor.b, 0.96f * alpha)
+                shapes.color = scratchColor
+                shapes.circle(podCx, podCy, podRadius + 2.2f, 28)
+
+                // Saturated lit lens face + soft bright inner core
+                scratchColor.set(lensColor.r, lensColor.g, lensColor.b, 1.0f * alpha)
+                shapes.color = scratchColor
+                shapes.circle(podCx, podCy, podRadius - 1.2f, 28)
+
+                scratchColor.set(coreColor.r, coreColor.g, coreColor.b, 0.42f * alpha)
+                shapes.color = scratchColor
+                shapes.circle(podCx - 2f, podCy + 3f, podRadius * 0.62f, 22)
+
+                // Subtle top-left specular glass glint
+                scratchColor.set(coreColor.r, coreColor.g, coreColor.b, 0.65f * alpha)
+                shapes.color = scratchColor
+                shapes.circle(podCx - 9f, podCy + 11f, 4.5f, 12)
+
+                // Colorblind-safe non-color shape cues inside each lit pod
+                scratchColor.set(glyphDarkColor.r, glyphDarkColor.g, glyphDarkColor.b, 0.92f * alpha)
+                shapes.color = scratchColor
+                when (i) {
+                    0, 1 -> {
+                        // Red stop cue: crisp horizontal bar
+                        shapes.rect(podCx - 11f, podCy - 3.6f, 22f, 7.2f)
+                    }
+                    2 -> {
+                        // Amber ready cue: crisp solid diamond
+                        shapes.triangle(podCx, podCy + 12f, podCx - 11f, podCy, podCx + 11f, podCy)
+                        shapes.triangle(podCx, podCy - 12f, podCx - 11f, podCy, podCx + 11f, podCy)
+                    }
+                    else -> {
+                        // Green GO cue: bold right-pointing forward launch chevron / play arrow
+                        shapes.triangle(podCx - 8f, podCy + 13f, podCx - 8f, podCy - 13f, podCx + 12f, podCy)
+                    }
+                }
+
+                // Bright status bar below active pod
+                scratchColor.set(coreColor.r, coreColor.g, coreColor.b, 0.95f * alpha)
+                shapes.color = scratchColor
+                drawRoundedRectFilled(shapes, podCx - 22f, housingY + 8f, 44f, 6f, 3f)
+            } else {
+                // Unlit recessed socket with clear matte rim
+                scratchColor.set(socketRingColor.r, socketRingColor.g, socketRingColor.b, 0.72f * alpha)
+                shapes.color = scratchColor
+                shapes.circle(podCx, podCy, podRadius + 1.5f, 24)
+
+                scratchColor.set(socketColor.r, socketColor.g, socketColor.b, 0.96f * alpha)
+                shapes.color = scratchColor
+                shapes.circle(podCx, podCy, podRadius - 1.5f, 24)
+
+                // Dim status bar below unlit pod
+                scratchColor.set(socketRingColor.r, socketRingColor.g, socketRingColor.b, 0.42f * alpha)
+                shapes.color = scratchColor
+                drawRoundedRectFilled(shapes, podCx - 14f, housingY + 9f, 28f, 4f, 2f)
+            }
+        }
+    }
 }

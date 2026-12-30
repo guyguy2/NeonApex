@@ -2,12 +2,14 @@ package com.happypuppy.neonapex.ui
 
 import com.happypuppy.neonapex.sim.ControlLayout
 import com.happypuppy.neonapex.sim.EndlessRecord
+import com.happypuppy.neonapex.sim.GamePhase
 import com.happypuppy.neonapex.sim.GarageSave
 import com.happypuppy.neonapex.sim.HudViewportMetrics
 import com.happypuppy.neonapex.sim.LevelDefinition
 import com.happypuppy.neonapex.sim.Levels
 import com.happypuppy.neonapex.sim.SaveData
 import com.happypuppy.neonapex.sim.TrackUnlockRules
+import com.happypuppy.neonapex.sim.Tuning
 import kotlin.math.max
 
 /**
@@ -986,6 +988,182 @@ class SplashIntroState {
         private const val FADE_IN_SEC = 0.18f
         private const val SCALE_IN_SEC = 0.30f
         private const val MAX_STEP_DT = 0.05f
+    }
+}
+
+/**
+ * Racing start-light gantry stages synced to [Tuning.COUNTDOWN_DURATION_SEC] (2.4s)
+ * and [Tuning.COUNTDOWN_LIGHT_SEC] (0.8s) per countdown beat, plus a brief green hold on GO.
+ */
+enum class StartLightStage(
+    val redOneLit: Boolean,
+    val redTwoLit: Boolean,
+    val amberLit: Boolean,
+    val greenLit: Boolean,
+) {
+    HIDDEN(false, false, false, false),
+    RED(true, false, false, false),
+    RED_DOUBLE(true, true, false, false),
+    AMBER(true, true, true, false),
+    GREEN(false, false, false, true),
+}
+
+data class StartLightSnapshot(
+    val stage: StartLightStage,
+    val redOneLit: Boolean,
+    val redTwoLit: Boolean,
+    val amberLit: Boolean,
+    val greenLit: Boolean,
+    val alpha: Float,
+    val beatPulse: Float,
+)
+
+/**
+ * Zero-allocation pure-Kotlin state evaluator for the 4-pod racing start-light gantry
+ * (`[RED] [RED] [AMBER] [GREEN]`).
+ */
+object StartLightState {
+    const val GREEN_HOLD_SEC = 0.55f
+    const val GREEN_FADE_SEC = 0.25f
+    const val GREEN_TOTAL_SEC = GREEN_HOLD_SEC + GREEN_FADE_SEC
+    private const val BEAT_PULSE_SEC = 0.22f
+
+    private val SNAP_HIDDEN = StartLightSnapshot(StartLightStage.HIDDEN, false, false, false, false, 0f, 0f)
+    private val SNAP_RED_STATIC = StartLightSnapshot(StartLightStage.RED, true, false, false, false, 1f, 0f)
+    private val SNAP_RED2_STATIC = StartLightSnapshot(StartLightStage.RED_DOUBLE, true, true, false, false, 1f, 0f)
+    private val SNAP_AMBER_STATIC = StartLightSnapshot(StartLightStage.AMBER, true, true, true, false, 1f, 0f)
+    private val SNAP_GREEN_STATIC = StartLightSnapshot(StartLightStage.GREEN, false, false, false, true, 1f, 0f)
+
+    /**
+     * Pure mapping from simulation state to gantry lighting stage.
+     *
+     * Countdown timing (`COUNTDOWN_DURATION_SEC = 2.4s`, `COUNTDOWN_LIGHT_SEC = 0.8s`):
+     * - `(1.6f, 2.4f]` (beat 3): [StartLightStage.RED] (pod 1 lit)
+     * - `(0.8f, 1.6f]` (beat 2): [StartLightStage.RED_DOUBLE] (pods 1+2 lit)
+     * - `[0.0f, 0.8f]` (beat 1): [StartLightStage.AMBER] (pods 1+2+3 lit; red+amber ready)
+     * - `PLAYING` with [greenHoldRemaining] > 0: [StartLightStage.GREEN] (pod 4 lit)
+     * - All other phases (`PAUSED`, menus, results) or expired hold: [StartLightStage.HIDDEN]
+     */
+    fun stageFor(
+        phase: GamePhase,
+        countdownRemaining: Float,
+        greenHoldRemaining: Float,
+    ): StartLightStage = when (phase) {
+        GamePhase.COUNTDOWN -> {
+            if (countdownRemaining.isNaN()) {
+                StartLightStage.RED
+            } else {
+                val lightSec = Tuning.COUNTDOWN_LIGHT_SEC
+                when {
+                    countdownRemaining > lightSec * 2f -> StartLightStage.RED
+                    countdownRemaining > lightSec -> StartLightStage.RED_DOUBLE
+                    else -> StartLightStage.AMBER
+                }
+            }
+        }
+        GamePhase.PLAYING -> {
+            if (!greenHoldRemaining.isNaN() && greenHoldRemaining > 0f) {
+                StartLightStage.GREEN
+            } else {
+                StartLightStage.HIDDEN
+            }
+        }
+        else -> StartLightStage.HIDDEN
+    }
+
+    /**
+     * Evaluates the active snapshot without allocating on the hot render path whenever
+     * [reducedMotion] is enabled or using [outSnapshot] scratch storage when passed.
+     */
+    fun evaluate(
+        phase: GamePhase,
+        countdownRemaining: Float,
+        greenHoldRemaining: Float,
+        reducedMotion: Boolean,
+    ): StartLightSnapshot {
+        val stage = stageFor(phase, countdownRemaining, greenHoldRemaining)
+        if (stage == StartLightStage.HIDDEN) return SNAP_HIDDEN
+        if (reducedMotion) {
+            return when (stage) {
+                StartLightStage.RED -> SNAP_RED_STATIC
+                StartLightStage.RED_DOUBLE -> SNAP_RED2_STATIC
+                StartLightStage.AMBER -> SNAP_AMBER_STATIC
+                StartLightStage.GREEN -> SNAP_GREEN_STATIC
+                StartLightStage.HIDDEN -> SNAP_HIDDEN
+            }
+        }
+        return when (stage) {
+            StartLightStage.RED, StartLightStage.RED_DOUBLE, StartLightStage.AMBER -> {
+                val pulse = computeBeatPulse(countdownRemaining)
+                StartLightSnapshot(
+                    stage = stage,
+                    redOneLit = true,
+                    redTwoLit = stage != StartLightStage.RED,
+                    amberLit = stage == StartLightStage.AMBER,
+                    greenLit = false,
+                    alpha = 1f,
+                    beatPulse = pulse,
+                )
+            }
+            StartLightStage.GREEN -> {
+                val alpha = (greenHoldRemaining / GREEN_FADE_SEC).coerceIn(0f, 1f)
+                StartLightSnapshot(
+                    stage = StartLightStage.GREEN,
+                    redOneLit = false,
+                    redTwoLit = false,
+                    amberLit = false,
+                    greenLit = true,
+                    alpha = alpha,
+                    beatPulse = if (greenHoldRemaining > GREEN_TOTAL_SEC - BEAT_PULSE_SEC) {
+                        ((greenHoldRemaining - (GREEN_TOTAL_SEC - BEAT_PULSE_SEC)) / BEAT_PULSE_SEC).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    },
+                )
+            }
+            StartLightStage.HIDDEN -> SNAP_HIDDEN
+        }
+    }
+
+    fun computeAlpha(
+        stage: StartLightStage,
+        greenHoldRemaining: Float,
+        reducedMotion: Boolean,
+    ): Float = when {
+        stage == StartLightStage.HIDDEN -> 0f
+        reducedMotion || stage != StartLightStage.GREEN -> 1f
+        greenHoldRemaining.isNaN() || greenHoldRemaining <= 0f -> 0f
+        else -> (greenHoldRemaining / GREEN_FADE_SEC).coerceIn(0f, 1f)
+    }
+
+    fun computeBeatPulse(
+        stage: StartLightStage,
+        countdownRemaining: Float,
+        greenHoldRemaining: Float,
+        reducedMotion: Boolean,
+    ): Float {
+        if (reducedMotion || stage == StartLightStage.HIDDEN) return 0f
+        return when (stage) {
+            StartLightStage.GREEN -> {
+                if (greenHoldRemaining.isNaN()) return 0f
+                val elapsed = (GREEN_TOTAL_SEC - greenHoldRemaining).coerceAtLeast(0f)
+                (1f - elapsed / BEAT_PULSE_SEC).coerceIn(0f, 1f)
+            }
+            else -> computeBeatPulse(countdownRemaining)
+        }
+    }
+
+    private fun computeBeatPulse(countdownRemaining: Float): Float {
+        if (countdownRemaining.isNaN() || countdownRemaining <= 0f) return 0f
+        val lightSec = Tuning.COUNTDOWN_LIGHT_SEC
+        val rem = countdownRemaining.coerceIn(0f, Tuning.COUNTDOWN_DURATION_SEC)
+        val beatStart = when {
+            rem > lightSec * 2f -> lightSec * 3f
+            rem > lightSec -> lightSec * 2f
+            else -> lightSec
+        }
+        val elapsedInBeat = (beatStart - rem).coerceAtLeast(0f)
+        return (1f - elapsedInBeat / BEAT_PULSE_SEC).coerceIn(0f, 1f)
     }
 }
 
