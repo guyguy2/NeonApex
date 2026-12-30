@@ -390,6 +390,10 @@ object NeonApexUiControls {
     const val MIN_TOUCH_TARGET = 48f
     const val MIN_TOP_ICON_SIZE = 52f
     const val MIN_CONTROL_GAP = 8f
+    const val EDGE_BRAKE_W = 84f
+    const val EDGE_BRAKE_H = 74f
+    const val EDGE_BRAKE_GAP = 24f
+    const val EDGE_BOOST_GAP = 12f
     const val MODAL_RADIUS = 16f
     const val MODAL_MAX_WIDTH = 420f
     const val WIDE_MODAL_MAX_WIDTH = 560f
@@ -467,7 +471,8 @@ object NeonApexUiControls {
         val steerGap = 12f
         val steerClusterW = steerW * 2f + steerGap
         val boostW = if (isEdgeSteer) 112f else 118f
-        val brakeW = if (isEdgeSteer) 104f else 110f
+        val brakeW = if (isEdgeSteer) EDGE_BRAKE_W else 110f
+        val brakeH = if (isEdgeSteer) EDGE_BRAKE_H else padH
         val pedalGap = 12f
         val pedalClusterW = brakeW + pedalGap + boostW
 
@@ -515,11 +520,11 @@ object NeonApexUiControls {
             btnLeft = UiRect(left, bottom, edgeW, edgeH)
             btnRight = UiRect(right - edgeW, bottom, edgeW, edgeH)
             if (swapControls) {
-                btnBoost = UiRect(btnLeft.right + 12f, padY, boostW, padH)
-                btnBrake = UiRect(btnRight.x - 12f - brakeW, padY, brakeW, padH)
+                btnBoost = UiRect(btnLeft.right + EDGE_BOOST_GAP, padY, boostW, padH)
+                btnBrake = UiRect(btnRight.x - EDGE_BRAKE_GAP - brakeW, padY, brakeW, brakeH)
             } else {
-                btnBrake = UiRect(btnLeft.right + 12f, padY, brakeW, padH)
-                btnBoost = UiRect(btnRight.x - 12f - boostW, padY, boostW, padH)
+                btnBrake = UiRect(btnLeft.right + EDGE_BRAKE_GAP, padY, brakeW, brakeH)
+                btnBoost = UiRect(btnRight.x - EDGE_BOOST_GAP - boostW, padY, boostW, padH)
             }
         } else {
             btnLeft = UiRect(steerClusterX, padY, steerW, padH)
@@ -887,8 +892,12 @@ object NeonApexUiControls {
  * - Fresh session reminder (`initialSeen == true` on a new process instance): shows a brief subtle
  *   guide at [SESSION_REMINDER_ALPHA] for [SESSION_REMINDER_SEC] (or until the player steers both
  *   sides) and fades out over [SESSION_FADE_SEC]. Retries within the same session stay invisible.
+ * - Brief faint re-peek ([REPEEK_ALPHA] fading out over [REPEEK_FADE_DURATION_SEC] without
+ *   resetting [seen]) on `SCRAPE_REPEEK_THRESHOLD` discrete guardrail scrapes within
+ *   [SCRAPE_WINDOW_SEC], or on `PAUSED -> PLAYING` resume ([onPauseResume]).
  * - `PAUSED -> HELP / CONTROLS` ([reopenFromHelp]): re-shows full guide until [TIMEOUT_SEC].
- * - Honors `reducedMotion`: transitions directly to `0f` without slow fade or pulse.
+ * - Honors `reducedMotion`: transitions directly to `0f` without slow fade on onboarding/reminders,
+ *   and holds static [REPEEK_ALPHA] briefly before stepping cleanly to `0f` on re-peeks.
  * - Pressed edge feedback ([pressedGlowAlpha]) remains available even after idle alpha hits `0f`.
  */
 class EdgeSteerGuideState(
@@ -908,6 +917,10 @@ class EdgeSteerGuideState(
         private set
     var fading: Boolean = false
         private set
+    var repeekActive: Boolean = false
+        private set
+    var discreteScrapeCount: Int = 0
+        private set
 
     private var fadeElapsedSec: Float = 0f
     private var fadeStartAlpha: Float = 0f
@@ -915,15 +928,32 @@ class EdgeSteerGuideState(
     private var activeTimeoutSec: Float = TIMEOUT_SEC
     private var manualReopen: Boolean = false
     private var briefReminderMode: Boolean = false
+    private var repeekHoldElapsedSec: Float = 0f
     private var sessionReminderShown: Boolean = false
     private var prevLeftHeld: Boolean = false
     private var prevRightHeld: Boolean = false
     private var leftHoldAccumSec: Float = 0f
     private var rightHoldAccumSec: Float = 0f
+    private var scrapeClockSec: Float = 0f
+    private var isScrapingGuardrail: Boolean = false
+    private var activeScrapeSide: Int = 0
+    private var hasRecentScrape: Boolean = false
+    private var lastScrapeTimeSec: Float = 0f
 
     fun onEnterPlaying(isNewRace: Boolean = true) {
-        if (!isNewRace && active) return
+        if (!isNewRace) {
+            if (active) {
+                isScrapingGuardrail = false
+                activeScrapeSide = 0
+                return
+            }
+            onPauseResume()
+            return
+        }
         resetCounters()
+        resetScrapeTracking()
+        repeekActive = false
+        repeekHoldElapsedSec = 0f
         when {
             !seen -> {
                 active = true
@@ -934,7 +964,7 @@ class EdgeSteerGuideState(
                 activeTimeoutSec = TIMEOUT_SEC
                 fadeDurationSec = FADE_DURATION_SEC
             }
-            isNewRace && !sessionReminderShown -> {
+            !sessionReminderShown -> {
                 sessionReminderShown = true
                 active = true
                 fading = false
@@ -954,12 +984,72 @@ class EdgeSteerGuideState(
         }
     }
 
+    /**
+     * Triggers a brief faint guide re-peek on `PAUSED -> PLAYING` resume without resetting [seen]
+     * or interrupting an already-active full onboarding / Help guide.
+     */
+    fun onPauseResume(): Boolean {
+        isScrapingGuardrail = false
+        activeScrapeSide = 0
+        if (active && !repeekActive) return false
+        triggerRepeek()
+        return true
+    }
+
+    /**
+     * Tracks guardrail scrape events so continuous wall-rubbing counts once per discrete contact.
+     * Triggers a brief faint re-peek when [SCRAPE_REPEEK_THRESHOLD] discrete scrapes happen within
+     * [SCRAPE_WINDOW_SEC], without resetting [seen] or interrupting active full onboarding / Help.
+     */
+    fun onGuardrailScrape(active: Boolean, side: Int = 0): Boolean {
+        if (!active) {
+            isScrapingGuardrail = false
+            activeScrapeSide = 0
+            return false
+        }
+        val isNewContact = !isScrapingGuardrail || (side != 0 && side != activeScrapeSide)
+        isScrapingGuardrail = true
+        if (side != 0) activeScrapeSide = side
+        if (!isNewContact) return false
+
+        discreteScrapeCount++
+        val inWindow = hasRecentScrape && (scrapeClockSec - lastScrapeTimeSec) <= SCRAPE_WINDOW_SEC
+        if (!inWindow) {
+            hasRecentScrape = true
+            lastScrapeTimeSec = scrapeClockSec
+            return false
+        }
+
+        // Pair completed within rolling window: reset pair tracker so next scrape starts fresh.
+        hasRecentScrape = false
+        lastScrapeTimeSec = 0f
+        if (this.active && !repeekActive) return false
+        triggerRepeek()
+        return true
+    }
+
+    private fun triggerRepeek() {
+        repeekActive = true
+        active = true
+        fading = false
+        manualReopen = false
+        briefReminderMode = false
+        elapsedSec = 0f
+        fadeElapsedSec = 0f
+        repeekHoldElapsedSec = 0f
+        fadeStartAlpha = REPEEK_ALPHA
+        fadeDurationSec = REPEEK_FADE_DURATION_SEC
+        guideAlpha = REPEEK_ALPHA
+    }
+
     fun reopenFromHelp() {
         resetCounters()
         active = true
         fading = false
+        repeekActive = false
         manualReopen = true
         briefReminderMode = false
+        repeekHoldElapsedSec = 0f
         guideAlpha = INITIAL_ALPHA
         activeTimeoutSec = TIMEOUT_SEC
         fadeDurationSec = FADE_DURATION_SEC
@@ -975,10 +1065,12 @@ class EdgeSteerGuideState(
     fun dismissImmediate() {
         active = false
         fading = false
+        repeekActive = false
         manualReopen = false
         briefReminderMode = false
         guideAlpha = 0f
         fadeElapsedSec = 0f
+        repeekHoldElapsedSec = 0f
     }
 
     fun update(
@@ -992,11 +1084,41 @@ class EdgeSteerGuideState(
         prevLeftHeld = leftHeld
         prevRightHeld = rightHeld
 
-        if (!active && !fading) return
         val step = if (dt.isNaN() || dt <= 0f) 0f else dt.coerceAtMost(MAX_STEP_DT)
+        scrapeClockSec += step
+
+        if (!active && !fading) return
         elapsedSec += step
         if (leftHeld) leftHoldAccumSec += step
         if (rightHeld) rightHoldAccumSec += step
+
+        if (repeekActive) {
+            if (reducedMotion) {
+                fading = false
+                repeekHoldElapsedSec += step
+                if (repeekHoldElapsedSec >= REDUCED_MOTION_REPEEK_HOLD_SEC) {
+                    active = false
+                    fading = false
+                    repeekActive = false
+                    guideAlpha = 0f
+                } else {
+                    guideAlpha = REPEEK_ALPHA
+                }
+            } else {
+                fading = true
+                fadeElapsedSec += step
+                val t = (fadeElapsedSec / fadeDurationSec).coerceIn(0f, 1f)
+                val eased = t * t * (3f - 2f * t)
+                guideAlpha = (fadeStartAlpha * (1f - eased)).coerceIn(0f, MAX_GUIDE_ALPHA)
+                if (t >= 1f) {
+                    active = false
+                    fading = false
+                    repeekActive = false
+                    guideAlpha = 0f
+                }
+            }
+            return
+        }
 
         if (!fading) {
             val masteredByTaps = leftPressCount >= REQUIRED_STEER_INPUTS_PER_SIDE &&
@@ -1037,7 +1159,7 @@ class EdgeSteerGuideState(
                 val t = (fadeElapsedSec / fadeDurationSec).coerceIn(0f, 1f)
                 // Smoothstep ease-out curve for calm fade with zero bounce
                 val eased = t * t * (3f - 2f * t)
-                guideAlpha = (fadeStartAlpha * (1f - eased)).coerceIn(0f, INITIAL_ALPHA)
+                guideAlpha = (fadeStartAlpha * (1f - eased)).coerceIn(0f, MAX_GUIDE_ALPHA)
                 if (t >= 1f) {
                     active = false
                     fading = false
@@ -1068,8 +1190,18 @@ class EdgeSteerGuideState(
         prevRightHeld = false
     }
 
+    private fun resetScrapeTracking() {
+        scrapeClockSec = 0f
+        isScrapingGuardrail = false
+        activeScrapeSide = 0
+        hasRecentScrape = false
+        lastScrapeTimeSec = 0f
+        discreteScrapeCount = 0
+    }
+
     companion object {
         const val INITIAL_ALPHA = 0.34f
+        const val REPEEK_ALPHA = 0.35f
         const val SESSION_REMINDER_ALPHA = 0.26f
         const val PRESSED_GLOW_ALPHA = 0.24f
         const val MIN_LEARN_SEC = 3.0f
@@ -1077,9 +1209,14 @@ class EdgeSteerGuideState(
         const val MIN_HOLD_PER_SIDE_SEC = 0.35f
         const val TIMEOUT_SEC = 7.0f
         const val FADE_DURATION_SEC = 1.2f
+        const val REPEEK_FADE_DURATION_SEC = 1.8f
+        const val REDUCED_MOTION_REPEEK_HOLD_SEC = 0.9f
+        const val SCRAPE_REPEEK_THRESHOLD = 2
+        const val SCRAPE_WINDOW_SEC = 6.0f
         const val SESSION_REMINDER_SEC = 2.8f
         const val SESSION_FADE_SEC = 0.9f
         const val REQUIRED_STEER_INPUTS_PER_SIDE = 2
+        private const val MAX_GUIDE_ALPHA = 0.35f
         private const val MAX_STEP_DT = 0.05f
     }
 }
@@ -1244,6 +1381,12 @@ enum class StartLightStage(
     GREEN(false, false, false, true),
 }
 
+enum class BoostRingStage {
+    NONE,
+    AMBER,
+    GREEN,
+}
+
 data class StartLightSnapshot(
     val stage: StartLightStage,
     val redOneLit: Boolean,
@@ -1269,6 +1412,12 @@ object StartLightState {
     private val SNAP_RED2_STATIC = StartLightSnapshot(StartLightStage.RED_DOUBLE, true, true, false, false, 1f, 0f)
     private val SNAP_AMBER_STATIC = StartLightSnapshot(StartLightStage.AMBER, true, true, true, false, 1f, 0f)
     private val SNAP_GREEN_STATIC = StartLightSnapshot(StartLightStage.GREEN, false, false, false, true, 1f, 0f)
+
+    fun boostRingStageFor(lightStage: StartLightStage): BoostRingStage = when (lightStage) {
+        StartLightStage.AMBER -> BoostRingStage.AMBER
+        StartLightStage.GREEN -> BoostRingStage.GREEN
+        StartLightStage.RED, StartLightStage.RED_DOUBLE, StartLightStage.HIDDEN -> BoostRingStage.NONE
+    }
 
     /**
      * Pure mapping from simulation state to gantry lighting stage.

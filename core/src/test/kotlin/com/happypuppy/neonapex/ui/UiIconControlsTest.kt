@@ -659,19 +659,22 @@ class UiIconControlsTest {
             centerGapNormal / metrics.safeWidth >= 0.55f,
         )
 
-        // Normal: Brake inboard-left, Boost inboard-right
+        // Normal: Brake inboard-left (smaller/quieter with 24 gap), Boost inboard-right (primary with 12 gap)
         assertTrue("Normal EDGE_STEER brake sits left of center", normal.btnBrake.centerX < normal.safeBounds.centerX)
         assertTrue("Normal EDGE_STEER boost sits right of center", normal.btnBoost.centerX > normal.safeBounds.centerX)
-        assertEquals(12f, normal.btnBrake.x - normal.btnLeft.right, 0.01f)
-        assertEquals(12f, normal.btnRight.x - normal.btnBoost.right, 0.01f)
+        assertEquals(NeonApexUiControls.EDGE_BRAKE_GAP, normal.btnBrake.x - normal.btnLeft.right, 0.01f)
+        assertEquals(NeonApexUiControls.EDGE_BOOST_GAP, normal.btnRight.x - normal.btnBoost.right, 0.01f)
+        assertTrue("EDGE_STEER btnBrake width must be smaller than btnBoost", normal.btnBrake.width < normal.btnBoost.width)
+        assertTrue("EDGE_STEER btnBrake height must be smaller than btnBoost", normal.btnBrake.height < normal.btnBoost.height)
+        assertTrue("btnBrake must stay >= 48", normal.btnBrake.width >= 48f && normal.btnBrake.height >= 48f)
 
-        // Swapped: Left/Right screen edges NEVER invert; only inboard Brake/Boost trade sides
+        // Swapped: Left/Right screen edges NEVER invert; only inboard Brake/Boost trade sides (keeping 24 gap on Brake)
         assertEquals(normal.btnLeft, swapped.btnLeft)
         assertEquals(normal.btnRight, swapped.btnRight)
         assertTrue("Swapped EDGE_STEER boost sits left of center", swapped.btnBoost.centerX < swapped.safeBounds.centerX)
         assertTrue("Swapped EDGE_STEER brake sits right of center", swapped.btnBrake.centerX > swapped.safeBounds.centerX)
-        assertEquals(12f, swapped.btnBoost.x - swapped.btnLeft.right, 0.01f)
-        assertEquals(12f, swapped.btnRight.x - swapped.btnBrake.right, 0.01f)
+        assertEquals(NeonApexUiControls.EDGE_BOOST_GAP, swapped.btnBoost.x - swapped.btnLeft.right, 0.01f)
+        assertEquals(NeonApexUiControls.EDGE_BRAKE_GAP, swapped.btnRight.x - swapped.btnBrake.right, 0.01f)
 
         // Verify swapped EDGE_STEER keeps >= 8 gap and stays inside safeBounds across viewports
         for ((name, vp) in testViewports) {
@@ -740,6 +743,97 @@ class UiIconControlsTest {
             "Daytime edge steer rail contrast ${contrastRatioRgb(dayRail, dayBacking)} < 3.0",
             contrastRatioRgb(dayRail, dayBacking) >= 3.0,
         )
+    }
+
+    @Test
+    fun edgeSteerBrakeIsSmallerWith24UnitGapAcrossViewportsIncludingSyntheticSafeH580() {
+        val matrix = listOf(
+            "1280x720_no_insets" to HudViewportMetrics.compute(1280, 720, SafeAreaInsets.ZERO),
+            "pixel10_cutout_L120_B72" to HudViewportMetrics.compute(2424, 1080, SafeAreaInsets(leftPx = 120, bottomPx = 72)),
+            "pixel10_synthetic_safeH580" to HudViewportMetrics.compute(2424, 1080, SafeAreaInsets(leftPx = 120, topPx = 105, rightPx = 0, bottomPx = 105)),
+        )
+        for ((name, vp) in matrix) {
+            for (swap in listOf(false, true)) {
+                val l = NeonApexUiControls.computeLayout(
+                    vp,
+                    showDebugChrome = true,
+                    controlLayout = ControlLayout.EDGE_STEER,
+                    swapControls = swap,
+                )
+                assertEquals("[$name swap=$swap] btnBrake width", NeonApexUiControls.EDGE_BRAKE_W, l.btnBrake.width, 0.01f)
+                assertEquals("[$name swap=$swap] btnBrake height", NeonApexUiControls.EDGE_BRAKE_H, l.btnBrake.height, 0.01f)
+                assertTrue("[$name swap=$swap] btnBrake >= 48", l.btnBrake.width >= 48f && l.btnBrake.height >= 48f)
+                assertTrue("[$name swap=$swap] btnBrake smaller than btnBoost", l.btnBrake.width < l.btnBoost.width && l.btnBrake.height < l.btnBoost.height)
+                val adjacentEdgeGap = if (swap) {
+                    l.btnRight.x - l.btnBrake.right
+                } else {
+                    l.btnBrake.x - l.btnLeft.right
+                }
+                assertEquals("[$name swap=$swap] btnBrake gap to adjacent edge zone", 24f, adjacentEdgeGap, 0.01f)
+
+                val pads = l.hudBottomPadSpecs()
+                for (p in pads) {
+                    assertTrue("[$name swap=$swap] ${p.id} escapes safeBounds", p.rect.isInside(l.safeBounds))
+                    assertFalse("[$name swap=$swap] ${p.id} overlaps inspectorPanel", p.rect.overlaps(l.inspectorPanel))
+                    assertTrue(
+                        "[$name swap=$swap] inspector gap to ${p.id} < 8",
+                        l.inspectorPanel.edgeGapTo(p.rect) >= NeonApexUiControls.MIN_CONTROL_GAP - 0.01f,
+                    )
+                }
+                for (i in pads.indices) {
+                    for (j in i + 1 until pads.size) {
+                        assertFalse("[$name swap=$swap] ${pads[i].id} overlaps ${pads[j].id}", pads[i].rect.overlaps(pads[j].rect))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun edgeSteerPolishColorsMeetWcagUiContrastOnNightAndDay() {
+        val white = Triple(1f, 1f, 1f)
+        val nightRoad = Triple(0.043f, 0.063f, 0.125f)
+        val surface = Triple(0.067f, 0.094f, 0.173f)
+        val barTrack = Triple(0.12f, 0.16f, 0.28f)
+        val borderInteractive = Triple(0.361f, 0.467f, 0.675f)
+        val nitroAccent = Triple(1.0f, 0.18f, 0.64f)
+
+        // Quiet btnBrake border & icon on night (0.60f) and daytime Solar Sprint white glare (0.88f)
+        val brakeBgNight = compositeOver(surface, 0.60f, nightRoad)
+        val brakeBgDay = compositeOver(surface, 0.88f, white)
+        val brakeQuietBorder = Triple(0.78f, 0.44f, 0.30f)
+        val brakeQuietIcon = Triple(0.86f, 0.58f, 0.42f)
+        assertTrue("Quiet brake border night >= 3.0", contrastRatioRgb(brakeQuietBorder, brakeBgNight) >= 3.0)
+        assertTrue("Quiet brake border day >= 3.0", contrastRatioRgb(brakeQuietBorder, brakeBgDay) >= 3.0)
+        assertTrue("Quiet brake icon night >= 3.0", contrastRatioRgb(brakeQuietIcon, brakeBgNight) >= 3.0)
+        assertTrue("Quiet brake icon day >= 3.0", contrastRatioRgb(brakeQuietIcon, brakeBgDay) >= 3.0)
+
+        // Boost Nitro meter track border + fills (active / ready / drift / slip / low)
+        val boostBgNight = compositeOver(surface, 0.76f, nightRoad)
+        val boostBgDay = compositeOver(surface, 0.92f, white)
+        val trackNight = compositeOver(barTrack, 0.92f, boostBgNight)
+        val trackDay = compositeOver(barTrack, 0.92f, boostBgDay)
+        val boostActNight = compositeOver(Triple(nitroAccent.first * 0.36f, nitroAccent.second * 0.36f, nitroAccent.third * 0.36f), 0.86f, nightRoad)
+        val boostActDayBase = Triple(surface.first * 0.72f + nitroAccent.first * 0.22f, surface.second * 0.72f + nitroAccent.second * 0.22f, surface.third * 0.72f + nitroAccent.third * 0.22f)
+        val boostActDay = compositeOver(boostActDayBase, 0.95f, white)
+        val trackActNight = compositeOver(barTrack, 0.92f, boostActNight)
+        val trackActDay = compositeOver(barTrack, 0.92f, boostActDay)
+
+        assertTrue("Boost meter track border night >= 3.0", contrastRatioRgb(borderInteractive, trackNight) >= 3.0)
+        assertTrue("Boost meter track border day >= 3.0", contrastRatioRgb(borderInteractive, trackDay) >= 3.0)
+        assertTrue("Boost meter active fill night >= 3.0", contrastRatioRgb(Triple(1.0f, 0.56f, 0.88f), trackActNight) >= 3.0)
+        assertTrue("Boost meter active fill day >= 3.0", contrastRatioRgb(Triple(1.0f, 0.56f, 0.88f), trackActDay) >= 3.0)
+        assertTrue("Boost meter ready fill night >= 3.0", contrastRatioRgb(Triple(0.133f, 0.827f, 0.933f), trackNight) >= 3.0)
+        assertTrue("Boost meter ready fill day >= 3.0", contrastRatioRgb(Triple(0.133f, 0.827f, 0.933f), trackDay) >= 3.0)
+        assertTrue("Boost meter low fill night >= 3.0", contrastRatioRgb(Triple(0.48f, 0.57f, 0.68f), trackNight) >= 3.0)
+        assertTrue("Boost meter low fill day >= 3.0", contrastRatioRgb(Triple(0.48f, 0.57f, 0.68f), trackDay) >= 3.0)
+
+        // Start-light Boost outer ring over night road and daytime dark halo backing
+        val haloBg = Triple(0.039f, 0.055f, 0.106f) // COL_LIGHT_HOUSING
+        assertTrue("Amber start ring vs night >= 3.0", contrastRatioRgb(Triple(0.98f, 0.69f, 0.08f), nightRoad) >= 3.0)
+        assertTrue("Amber start ring vs daytime halo >= 3.0", contrastRatioRgb(Triple(0.98f, 0.69f, 0.08f), haloBg) >= 3.0)
+        assertTrue("Green start ring vs night >= 3.0", contrastRatioRgb(Triple(0.08f, 0.89f, 0.56f), nightRoad) >= 3.0)
+        assertTrue("Green start ring vs daytime halo >= 3.0", contrastRatioRgb(Triple(0.08f, 0.89f, 0.56f), haloBg) >= 3.0)
     }
 
     private fun compositeOver(fg: Triple<Float, Float, Float>, alpha: Float, bg: Triple<Float, Float, Float>): Triple<Float, Float, Float> =

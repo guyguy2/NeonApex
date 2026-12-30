@@ -156,4 +156,13 @@ class StartLightStateTest {
             beatToStage,
         )
     }
+
+    @Test
+    fun boostRingStageSyncsWithAmberAndGreenOnly() {
+        assertEquals(BoostRingStage.NONE, StartLightState.boostRingStageFor(StartLightStage.HIDDEN))
+        assertEquals(BoostRingStage.NONE, StartLightState.boostRingStageFor(StartLightStage.RED))
+        assertEquals(BoostRingStage.NONE, StartLightState.boostRingStageFor(StartLightStage.RED_DOUBLE))
+        assertEquals(BoostRingStage.AMBER, StartLightState.boostRingStageFor(StartLightStage.AMBER))
+        assertEquals(BoostRingStage.GREEN, StartLightState.boostRingStageFor(StartLightStage.GREEN))
+    }
 }

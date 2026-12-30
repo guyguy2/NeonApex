@@ -719,9 +719,16 @@ class NeonApexGame(
                         soundEngine.playSlipstream()
                     }
                 }
-                is GameEvent.GuardrailScrape -> if (ev.active) {
-                    soundEngine.playGuardrailScrape(ev.speedRatio)
-                    renderer.triggerShake(0.10f)
+                is GameEvent.GuardrailScrape -> {
+                    if (::edgeSteerGuide.isInitialized &&
+                        config.controlLayout == com.happypuppy.neonapex.sim.ControlLayout.EDGE_STEER
+                    ) {
+                        edgeSteerGuide.onGuardrailScrape(active = ev.active, side = ev.side)
+                    }
+                    if (ev.active) {
+                        soundEngine.playGuardrailScrape(ev.speedRatio)
+                        renderer.triggerShake(0.10f)
+                    }
                 }
                 GameEvent.Collision -> {
                     soundEngine.playCollision()

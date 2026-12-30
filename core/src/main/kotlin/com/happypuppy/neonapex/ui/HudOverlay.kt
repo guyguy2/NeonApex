@@ -1534,12 +1534,18 @@ class HudOverlay(
             )
         }
 
-        drawActionButton(l.btnBrake, active = brakeHeld, accent = COL_BRAKE, radius = 14f, daytime = daytime)
-        UiIcons.drawBrakeIcon(shapes, l.btnBrake, COL_BRAKE_ICON)
+        if (isEdgeSteer && !brakeHeld) {
+            drawQuietBrakeButton(l.btnBrake, radius = 14f, daytime = daytime)
+            UiIcons.drawBrakeIcon(shapes, l.btnBrake, COL_BRAKE_ICON_QUIET, scale = 0.80f)
+        } else {
+            drawActionButton(l.btnBrake, active = brakeHeld, accent = COL_BRAKE, radius = 14f, daytime = daytime)
+            UiIcons.drawBrakeIcon(shapes, l.btnBrake, COL_BRAKE_ICON, scale = if (isEdgeSteer) 0.88f else 1f)
+        }
 
         val boostActive = boostHeld || boostLatched || sim.isBoosting
         drawActionButton(l.btnBoost, active = boostActive, accent = COL_NITRO_BOOST, radius = 14f, daytime = daytime)
-        if (isEdgeSteer && boostLatched) {
+        val latchedBorderShown = isEdgeSteer && boostLatched
+        if (latchedBorderShown) {
             tmpBorderColor.set(COL_NITRO_ICON.r, COL_NITRO_ICON.g, COL_NITRO_ICON.b, 0.96f)
             shapes.color = tmpBorderColor
             UiIcons.drawRoundedRectBorder(
@@ -1552,7 +1558,42 @@ class HudOverlay(
                 2.5f,
             )
         }
-        UiIcons.drawBoostIcon(shapes, l.btnBoost, if (boostLatched) COL_TEXT_PRIMARY else COL_NITRO_ICON)
+        val boostRingStage = StartLightState.boostRingStageFor(lightStage)
+        if (boostRingStage != BoostRingStage.NONE) {
+            UiIcons.drawBoostStartLightRing(
+                shapes = shapes,
+                rect = l.btnBoost,
+                ringColor = if (boostRingStage == BoostRingStage.AMBER) COL_LIGHT_AMBER else COL_LIGHT_GREEN,
+                darkHaloColor = COL_LIGHT_HOUSING,
+                alpha = lightAlpha,
+                beatPulse = lightPulse,
+                reducedMotion = reducedMotion,
+                daytime = daytime,
+                extraPad = if (latchedBorderShown) 3.5f else 0f,
+                scratchColor = tmpColor,
+            )
+        }
+        val boostIconColor = when {
+            boostLatched -> COL_TEXT_PRIMARY
+            boostActive || nitroFrac >= 0.20f -> COL_NITRO_ICON
+            else -> COL_NITRO_ICON_LOW
+        }
+        UiIcons.drawBoostIcon(shapes, l.btnBoost, boostIconColor, centerYOffset = 6f)
+        val boostMeterColor = when {
+            boostLatched || sim.isBoosting -> COL_NITRO_FILL_ACTIVE
+            sim.isDrifting && nitroFrac > 0.01f -> COL_ACCENT_WARN
+            sim.isSlipstreaming && nitroFrac > 0.01f -> COL_ACCENT_SUCCESS
+            nitroFrac >= 0.20f -> COL_ACCENT_PRIMARY
+            else -> COL_NITRO_FILL_LOW
+        }
+        UiIcons.drawBoostNitroMeter(
+            shapes = shapes,
+            rect = l.btnBoost,
+            fraction = nitroFrac,
+            trackColor = COL_BAR_TRACK,
+            trackBorderColor = COL_BORDER_INTERACTIVE,
+            fillColor = boostMeterColor,
+        )
 
         // 1E. Optional 6-Pillar Pipeline Inspector Drawer (>= 48f rows, >= 8f gap)
         if (showInspectorDrawer) {
@@ -1944,6 +1985,19 @@ class HudOverlay(
         tmpBorderColor.set(accent.r, accent.g, accent.b, if (active || daytime) 0.96f else 0.68f)
         shapes.color = tmpBorderColor
         UiIcons.drawRoundedRectBorder(shapes, rect.x, rect.y, rect.width, rect.height, radius, if (active || daytime) 2f else 1.5f)
+    }
+
+    private fun drawQuietBrakeButton(
+        rect: UiRect,
+        radius: Float,
+        daytime: Boolean,
+    ) {
+        tmpColor.set(COL_SURFACE_BASE.r, COL_SURFACE_BASE.g, COL_SURFACE_BASE.b, if (daytime) 0.88f else 0.60f)
+        shapes.color = tmpColor
+        UiIcons.drawRoundedRectFilled(shapes, rect.x, rect.y, rect.width, rect.height, radius)
+
+        shapes.color = COL_BRAKE_QUIET_BORDER
+        UiIcons.drawRoundedRectBorder(shapes, rect.x, rect.y, rect.width, rect.height, radius, if (daytime) 1.6f else 1.25f)
     }
 
     private fun drawInspectorShapes(config: RenderConfig, l: HudLayout) {
@@ -3753,9 +3807,14 @@ class HudOverlay(
         private val COL_LIGHT_GLYPH = Color(0.039f, 0.055f, 0.106f, 1.0f)
 
         private val COL_BRAKE = Color(1.0f, 0.42f, 0.18f, 1.0f)
+        private val COL_BRAKE_QUIET_BORDER = Color(0.78f, 0.44f, 0.30f, 1.0f)
         private val COL_BRAKE_ICON = Color(1.0f, 0.72f, 0.42f, 1.0f)
+        private val COL_BRAKE_ICON_QUIET = Color(0.86f, 0.58f, 0.42f, 1.0f)
         private val COL_NITRO_BOOST = Color(1.0f, 0.18f, 0.64f, 1.0f)
         private val COL_NITRO_ICON = Color(1.0f, 0.44f, 0.82f, 1.0f)
+        private val COL_NITRO_ICON_LOW = Color(0.78f, 0.50f, 0.68f, 1.0f)
+        private val COL_NITRO_FILL_ACTIVE = Color(1.0f, 0.56f, 0.88f, 1.0f)
+        private val COL_NITRO_FILL_LOW = Color(0.48f, 0.57f, 0.68f, 1.0f)
         private val COL_SUN = Color(1.0f, 0.88f, 0.30f, 1.0f)
         private val COL_MOON = Color(0.84f, 0.92f, 1.0f, 1.0f)
 

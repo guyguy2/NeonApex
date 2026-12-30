@@ -130,20 +130,130 @@ object UiIcons {
         shapes.triangle(cx + 22f, cy, cx - 14f, cy + 22f, cx - 14f, cy - 22f)
     }
 
-    fun drawBrakeIcon(shapes: ShapeRenderer, rect: UiRect, color: Color) {
+    fun drawBrakeIcon(shapes: ShapeRenderer, rect: UiRect, color: Color, scale: Float = 1f) {
         shapes.color = color
         val cx = rect.centerX
         val cy = rect.centerY
-        shapes.rect(cx - 16f, cy - 18f, 11f, 36f)
-        shapes.rect(cx + 5f, cy - 18f, 11f, 36f)
+        val barW = 11f * scale
+        val barH = 36f * scale
+        val halfGap = 5f * scale
+        shapes.rect(cx - halfGap - barW, cy - barH * 0.5f, barW, barH)
+        shapes.rect(cx + halfGap, cy - barH * 0.5f, barW, barH)
     }
 
-    fun drawBoostIcon(shapes: ShapeRenderer, rect: UiRect, color: Color) {
+    fun drawBoostIcon(
+        shapes: ShapeRenderer,
+        rect: UiRect,
+        color: Color,
+        centerYOffset: Float = 0f,
+    ) {
         shapes.color = color
         val cx = rect.centerX
-        val cy = rect.centerY
+        val cy = rect.centerY + centerYOffset
         shapes.triangle(cx - 2f, cy + 22f, cx - 22f, cy - 14f, cx + 2f, cy - 2f)
         shapes.triangle(cx + 20f, cy + 22f, cx, cy - 14f, cx + 24f, cy - 2f)
+    }
+
+    /**
+     * Draws a crisp, zero-allocation horizontal Nitro charge fill meter pill inside [rect].
+     */
+    fun drawBoostNitroMeter(
+        shapes: ShapeRenderer,
+        rect: UiRect,
+        fraction: Float,
+        trackColor: Color,
+        trackBorderColor: Color,
+        fillColor: Color,
+    ) {
+        val barPadX = 12f
+        val barH = 10f
+        val barY = rect.y + 10f
+        val barX = rect.x + barPadX
+        val barW = (rect.width - barPadX * 2f).coerceAtLeast(16f)
+        val radius = barH * 0.5f
+
+        shapes.color = trackColor
+        drawRoundedRectFilled(shapes, barX, barY, barW, barH, radius)
+
+        val f = fraction.coerceIn(0f, 1f)
+        if (f > 0.01f) {
+            val fillW = (barW * f).coerceAtLeast(barH * 0.85f).coerceAtMost(barW)
+            shapes.color = fillColor
+            drawRoundedRectFilled(shapes, barX, barY, fillW, barH, radius)
+        }
+
+        shapes.color = trackBorderColor
+        drawRoundedRectBorder(shapes, barX, barY, barW, barH, radius, 1.4f)
+    }
+
+    /**
+     * Draws a subtle outer amber-to-green launch ring around `btnBoost` synced with [StartLightState].
+     * On daytime tracks a thin dark halo sits under the ring so contrast stays >= 3.0:1 over bright sky.
+     * Under [reducedMotion], renders a clean static ring with zero pulse halo animation.
+     * Zero heap allocations: reuses caller-provided [scratchColor].
+     */
+    fun drawBoostStartLightRing(
+        shapes: ShapeRenderer,
+        rect: UiRect,
+        ringColor: Color,
+        darkHaloColor: Color,
+        alpha: Float,
+        beatPulse: Float,
+        reducedMotion: Boolean,
+        daytime: Boolean,
+        extraPad: Float,
+        scratchColor: Color,
+    ) {
+        if (alpha <= 0.01f) return
+
+        val basePad = 4f + extraPad
+        val ringThick = 3.0f
+        val ringRadius = 14f + basePad
+
+        if (!reducedMotion && beatPulse > 0.01f) {
+            val expand = (1f - beatPulse) * 6.5f
+            val haloPad = basePad + 2.5f + expand
+            scratchColor.set(ringColor.r, ringColor.g, ringColor.b, (0.40f * beatPulse * alpha).coerceIn(0f, 0.55f))
+            shapes.color = scratchColor
+            drawRoundedRectBorder(
+                shapes,
+                rect.x - haloPad,
+                rect.y - haloPad,
+                rect.width + haloPad * 2f,
+                rect.height + haloPad * 2f,
+                14f + haloPad,
+                2.0f,
+            )
+        }
+
+        // High-contrast backing halo on daytime Solar Sprint so amber/green pop against bright sky.
+        if (daytime) {
+            val darkPad = basePad + 1.2f
+            scratchColor.set(darkHaloColor.r, darkHaloColor.g, darkHaloColor.b, (0.86f * alpha).coerceIn(0f, 0.92f))
+            shapes.color = scratchColor
+            drawRoundedRectBorder(
+                shapes,
+                rect.x - darkPad,
+                rect.y - darkPad,
+                rect.width + darkPad * 2f,
+                rect.height + darkPad * 2f,
+                14f + darkPad,
+                ringThick + 2.4f,
+            )
+        }
+
+        val ringAlpha = if (reducedMotion) 0.94f else (0.94f * alpha).coerceIn(0f, 1f)
+        scratchColor.set(ringColor.r, ringColor.g, ringColor.b, ringAlpha)
+        shapes.color = scratchColor
+        drawRoundedRectBorder(
+            shapes,
+            rect.x - basePad,
+            rect.y - basePad,
+            rect.width + basePad * 2f,
+            rect.height + basePad * 2f,
+            ringRadius,
+            ringThick,
+        )
     }
 
     fun drawPauseIcon(shapes: ShapeRenderer, rect: UiRect, color: Color) {
