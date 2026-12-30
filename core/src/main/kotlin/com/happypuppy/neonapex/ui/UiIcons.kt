@@ -830,4 +830,91 @@ object UiIcons {
             }
         }
     }
+
+    /**
+     * Renders a translucent split-edge steering guide along the left or right safe screen edge.
+     * Supports graceful fade-out to `0f` idle alpha while retaining a crisp outer rim glow
+     * whenever the player's thumb holds that edge zone.
+     * Zero heap allocations: reuses caller-provided [scratchColor].
+     */
+    fun drawEdgeSteerGuide(
+        shapes: ShapeRenderer,
+        rect: UiRect,
+        isLeft: Boolean,
+        guideAlpha: Float,
+        pressed: Boolean,
+        pressedGlowAlpha: Float,
+        daytime: Boolean,
+        scratchColor: Color,
+        bgColor: Color,
+        accentColor: Color,
+        chevronColor: Color,
+    ) {
+        val visibleGuide = guideAlpha > 0.005f
+        if (!visibleGuide && !pressed) return
+
+        val radius = 16f
+        // On bright daytime Solar Sprint, deepen dark backing so chevrons stay clearly legible.
+        val fillAlpha = when {
+            visibleGuide -> if (daytime) (guideAlpha * 2.15f).coerceAtMost(0.76f) else (guideAlpha * 0.42f)
+            else -> 0f
+        } + if (pressed) pressedGlowAlpha * 0.35f else 0f
+
+        if (fillAlpha > 0.005f) {
+            scratchColor.set(bgColor.r, bgColor.g, bgColor.b, fillAlpha.coerceAtMost(0.78f))
+            shapes.color = scratchColor
+            drawRoundedRectFilled(shapes, rect.x, rect.y, rect.width, rect.height, radius)
+        }
+
+        // Subtle outer border while onboarding guide is visible
+        if (visibleGuide) {
+            val borderAlpha = if (daytime) (guideAlpha * 2.4f).coerceAtMost(0.88f) else (guideAlpha * 1.15f).coerceAtMost(0.55f)
+            scratchColor.set(accentColor.r, accentColor.g, accentColor.b, borderAlpha)
+            shapes.color = scratchColor
+            drawRoundedRectBorder(shapes, rect.x, rect.y, rect.width, rect.height, radius, 1.5f)
+        }
+
+        // Outer thumb-edge accent rail (stays visible as subtle rim glow while pressed)
+        val railAlpha = maxOf(
+            if (visibleGuide) (if (daytime) (guideAlpha * 2.8f).coerceAtMost(0.95f) else (guideAlpha * 1.5f).coerceAtMost(0.72f)) else 0f,
+            if (pressed) (pressedGlowAlpha * 2.8f).coerceAtMost(0.82f) else 0f,
+        )
+        if (railAlpha > 0.005f) {
+            val railW = if (pressed) 6f else 4f
+            val railX = if (isLeft) rect.x + 2f else rect.right - 2f - railW
+            val railPadY = 18f
+            scratchColor.set(accentColor.r, accentColor.g, accentColor.b, railAlpha)
+            shapes.color = scratchColor
+            drawRoundedRectFilled(shapes, railX, rect.y + railPadY, railW, rect.height - railPadY * 2f, railW * 0.5f)
+        }
+
+        // Paired subtle directional chevrons (<< left, >> right)
+        val chevAlpha = maxOf(
+            if (visibleGuide) (if (daytime) (guideAlpha * 2.8f).coerceAtMost(0.95f) else (guideAlpha * 1.75f).coerceAtMost(0.78f)) else 0f,
+            if (pressed) (pressedGlowAlpha * 1.9f).coerceAtMost(0.58f) else 0f,
+        )
+        if (chevAlpha > 0.005f) {
+            val cx = rect.centerX + if (isLeft) -6f else 6f
+            val cy = rect.centerY
+            val dir = if (isLeft) -1f else 1f
+            val stroke = if (pressed) 4.0f else 3.2f
+            val tipOffset = 14f
+            val halfH = 19f
+            val spacing = 18f
+
+            // Primary inner chevron
+            scratchColor.set(chevronColor.r, chevronColor.g, chevronColor.b, chevAlpha)
+            shapes.color = scratchColor
+            val c1x = cx + dir * (spacing * 0.3f)
+            shapes.rectLine(c1x, cy, c1x - dir * tipOffset, cy + halfH, stroke)
+            shapes.rectLine(c1x, cy, c1x - dir * tipOffset, cy - halfH, stroke)
+
+            // Secondary trailing chevron (softer opacity for crisp directional cue)
+            scratchColor.set(accentColor.r, accentColor.g, accentColor.b, chevAlpha * 0.72f)
+            shapes.color = scratchColor
+            val c2x = cx - dir * (spacing * 0.7f)
+            shapes.rectLine(c2x, cy, c2x - dir * (tipOffset * 0.85f), cy + halfH * 0.80f, stroke * 0.88f)
+            shapes.rectLine(c2x, cy, c2x - dir * (tipOffset * 0.85f), cy - halfH * 0.80f, stroke * 0.88f)
+        }
+    }
 }

@@ -31,6 +31,7 @@ import com.happypuppy.neonapex.sim.GameStateMachine
 import com.happypuppy.neonapex.sim.GarageCatalog
 import com.happypuppy.neonapex.sim.GarageCategory
 import com.happypuppy.neonapex.sim.GarageItem
+import com.happypuppy.neonapex.sim.GestureExclusionRect
 import com.happypuppy.neonapex.sim.HudViewportMetrics
 import com.happypuppy.neonapex.sim.Levels
 import com.happypuppy.neonapex.sim.RacingSimulation
@@ -94,7 +95,7 @@ class HudOverlay(
     private var lastScreenW: Int = VIRTUAL_W.toInt()
     private var lastScreenH: Int = VIRTUAL_H.toInt()
     private var lastDebugChromeFlag: Boolean = false
-    private var lastControlLayout: ControlLayout = ControlLayout.TOUCH_BUTTONS
+    private var lastControlLayout: ControlLayout = ControlLayout.EDGE_STEER
     private var lastSwapControls: Boolean = false
 
     private var layout: HudLayout = NeonApexUiControls.computeLayout(viewportMetrics, showDebugChrome = false)
@@ -135,6 +136,22 @@ class HudOverlay(
     // Drag slider multi-touch state
     private var dragSliderPointerId: Int = -1
     private var dragSliderSteer: Float = 0f
+
+    // Tap-to-toggle Nitro Boost state (used in EDGE_STEER mode)
+    private var boostLatched: Boolean = false
+    private var prevBoostTouchDown: Boolean = false
+
+    // Reusable gesture exclusion buffers (zero per-frame allocations)
+    private val exclusionRectsOut = ArrayList<GestureExclusionRect>(2)
+    private var lastExclusionActive: Boolean = false
+    private var lastExclL: Int = -1
+    private var lastExclT: Int = -1
+    private var lastExclR: Int = -1
+    private var lastExclB: Int = -1
+    private var lastExclRL: Int = -1
+    private var lastExclRT: Int = -1
+    private var lastExclRR: Int = -1
+    private var lastExclRB: Int = -1
 
     private var shapes = ShapeRenderer()
     private val batch: SpriteBatch = run {
@@ -432,6 +449,52 @@ class HudOverlay(
         )
     }
 
+    fun isLeftHeld(): Boolean = leftHeld
+    fun isRightHeld(): Boolean = rightHeld
+    fun isBoostLatched(): Boolean = boostLatched
+
+    /**
+     * Returns updated OS gesture-exclusion rectangles only when active state or pixel bounds
+     * actually change (returns null when unchanged so Android launcher never churns per frame).
+     */
+    fun pollGestureExclusionUpdate(phase: GamePhase, config: RenderConfig): List<GestureExclusionRect>? {
+        val wantActive = config.controlLayout == ControlLayout.EDGE_STEER &&
+            (phase == GamePhase.PLAYING || phase == GamePhase.COUNTDOWN)
+        if (!wantActive) {
+            if (!lastExclusionActive) return null
+            lastExclusionActive = false
+            exclusionRectsOut.clear()
+            return emptyList()
+        }
+        val m = viewportMetrics
+        val l = layout
+        val scale = m.scalePxPerUnit
+        // Left edge extends to x=0 so cutout-margin bezel hits avoid triggering OS Back swipe.
+        val ll = 0
+        val lt = ((m.worldHeight - l.btnLeft.top) * scale).toInt().coerceIn(0, m.screenHeightPx)
+        val lr = (l.btnLeft.right * scale).toInt().coerceIn(0, m.screenWidthPx)
+        val lb = ((m.worldHeight - l.btnLeft.y) * scale).toInt().coerceIn(lt, m.screenHeightPx)
+        // Right edge extends to screenWidthPx for the same bezel-edge forgiveness.
+        val rl = (l.btnRight.x * scale).toInt().coerceIn(0, m.screenWidthPx)
+        val rt = ((m.worldHeight - l.btnRight.top) * scale).toInt().coerceIn(0, m.screenHeightPx)
+        val rr = m.screenWidthPx
+        val rb = ((m.worldHeight - l.btnRight.y) * scale).toInt().coerceIn(rt, m.screenHeightPx)
+
+        if (lastExclusionActive &&
+            ll == lastExclL && lt == lastExclT && lr == lastExclR && lb == lastExclB &&
+            rl == lastExclRL && rt == lastExclRT && rr == lastExclRR && rb == lastExclRB
+        ) {
+            return null
+        }
+        lastExclusionActive = true
+        lastExclL = ll; lastExclT = lt; lastExclR = lr; lastExclB = lb
+        lastExclRL = rl; lastExclRT = rt; lastExclRR = rr; lastExclRB = rb
+        exclusionRectsOut.clear()
+        exclusionRectsOut.add(GestureExclusionRect(ll, lt, lr, lb))
+        exclusionRectsOut.add(GestureExclusionRect(rl, rt, rr, rb))
+        return exclusionRectsOut
+    }
+
     private fun syncLayoutMode(config: RenderConfig) {
         val wantDebug = config.showDebugChrome
         val wantLayout = config.controlLayout
@@ -454,6 +517,8 @@ class HudOverlay(
             }
             dragSliderPointerId = -1
             dragSliderSteer = 0f
+            boostLatched = false
+            prevBoostTouchDown = false
         }
     }
 
@@ -479,7 +544,9 @@ class HudOverlay(
             brakeHeld = false
             dragSliderPointerId = -1
             dragSliderSteer = 0f
+            boostLatched = false
             val newTouchThisFrame = Gdx.input.justTouched()
+            var touchBoost = false
             boostHeld = Gdx.input.isKeyPressed(Input.Keys.W) ||
                 Gdx.input.isKeyPressed(Input.Keys.UP) ||
                 Gdx.input.isKeyPressed(Input.Keys.SPACE)
@@ -489,12 +556,16 @@ class HudOverlay(
                 if (newTouchThisFrame && l.btnPause.contains(tmpTouch.x, tmpTouch.y)) {
                     pendingAction = HudAction.PAUSE
                     boostHeld = false
+                    prevBoostTouchDown = false
                     return ControlInput()
                 }
                 if (l.btnBoost.contains(tmpTouch.x, tmpTouch.y)) {
                     boostHeld = true
+                    touchBoost = true
                 }
             }
+            // Carry held touch state into PLAYING so a launch press never triggers a toggle latch.
+            prevBoostTouchDown = touchBoost
             return ControlInput(boost = boostHeld)
         }
 
@@ -503,6 +574,8 @@ class HudOverlay(
             rightHeld = false
             brakeHeld = false
             boostHeld = false
+            boostLatched = false
+            prevBoostTouchDown = false
             dragSliderPointerId = -1
             dragSliderSteer = 0f
             handleModalInput(phase, config, records)
@@ -585,15 +658,14 @@ class HudOverlay(
             Gdx.input.isKeyPressed(Input.Keys.SPACE)
 
         val isSlider = config.controlLayout == ControlLayout.DRAG_SLIDER
+        val isEdgeSteer = config.controlLayout == ControlLayout.EDGE_STEER
         if (isSlider && dragSliderPointerId >= 0 && !Gdx.input.isTouched(dragSliderPointerId)) {
             dragSliderPointerId = -1
             dragSliderSteer = 0f
         }
 
-        val safeLeft = viewportMetrics.safeLeft
-        val swapped = config.swapControls
-
         var sliderActiveThisFrame = false
+        var boostTouchDown = false
         for (p in 0 until 5) {
             if (!Gdx.input.isTouched(p)) continue
             screenToVirtual(Gdx.input.getX(p).toFloat(), Gdx.input.getY(p).toFloat(), tmpTouch)
@@ -602,7 +674,9 @@ class HudOverlay(
             if (l.btnPause.contains(tx, ty) ||
                 l.btnCamera.contains(tx, ty) ||
                 l.btnMute.contains(tx, ty) ||
-                l.radioButton.contains(tx, ty)
+                l.radioButton.contains(tx, ty) ||
+                l.speedCard.contains(tx, ty) ||
+                ((config.showTelemetry || config.showDebugChrome) && l.statusPill.contains(tx, ty))
             ) {
                 continue
             }
@@ -631,27 +705,27 @@ class HudOverlay(
                         sliderActiveThisFrame = true
                     }
                     l.btnBrake.contains(tx, ty) -> brakeHeld = true
-                    l.btnBoost.contains(tx, ty) -> boostHeld = true
+                    l.btnBoost.contains(tx, ty) -> boostTouchDown = true
                 }
             } else {
+                // Inboard Brake & Boost win over edge hit zones when pressed.
                 when {
+                    l.btnBrake.contains(tx, ty) -> brakeHeld = true
+                    l.btnBoost.contains(tx, ty) -> boostTouchDown = true
                     l.btnLeft.contains(tx, ty) -> leftHeld = true
                     l.btnRight.contains(tx, ty) -> rightHeld = true
-                    l.btnBrake.contains(tx, ty) -> brakeHeld = true
-                    l.btnBoost.contains(tx, ty) -> boostHeld = true
-                    // Fallback touch-zone steering on the steering half (respects swapControls)
                     else -> {
-                        val fbSteer = SteerInputMapper.mapFallbackTouchSteer(
+                        // Outer bezel / camera-cutout forgiveness for split-edge thumbs.
+                        val edgeSteer = SteerInputMapper.mapEdgeTouchSteer(
                             tx = tx,
                             ty = ty,
-                            safeLeft = safeLeft,
-                            safeRight = viewportMetrics.safeRight,
                             safeBottom = viewportMetrics.safeBottom,
                             safeHeight = viewportMetrics.safeHeight,
-                            swapControls = swapped,
+                            leftZoneRight = l.btnLeft.right,
+                            rightZoneLeft = l.btnRight.x,
                         )
-                        if (fbSteer < 0f) leftHeld = true
-                        else if (fbSteer > 0f) rightHeld = true
+                        if (edgeSteer < 0f) leftHeld = true
+                        else if (edgeSteer > 0f) rightHeld = true
                     }
                 }
             }
@@ -666,13 +740,31 @@ class HudOverlay(
             }
         }
 
+        if (isEdgeSteer) {
+            if (boostTouchDown && !prevBoostTouchDown) {
+                if (!brakeHeld && sim.nitro > 1f) {
+                    boostLatched = !boostLatched
+                } else {
+                    boostLatched = false
+                }
+            }
+            if (brakeHeld || sim.nitro <= 1f) {
+                boostLatched = false
+            }
+            prevBoostTouchDown = boostTouchDown
+        } else {
+            boostLatched = false
+            prevBoostTouchDown = false
+        }
+
+        val effectiveBoost = boostHeld || (if (isEdgeSteer) boostLatched else boostTouchDown)
         val buttonSteer = SteerInputMapper.mapButtons(leftHeld, rightHeld)
         val steer = if (isSlider && sliderActiveThisFrame) {
             dragSliderSteer
         } else {
             buttonSteer
         }
-        return ControlInput(steer = steer, boost = boostHeld, brake = brakeHeld)
+        return ControlInput(steer = steer, boost = effectiveBoost, brake = brakeHeld)
     }
 
     private fun handleModalInput(phase: GamePhase, config: RenderConfig, records: SessionRecords?) {
@@ -1113,6 +1205,7 @@ class HudOverlay(
         splashState: SplashIntroState? = null,
         reducedMotion: Boolean = config.reducedMotion,
         records: SessionRecords? = null,
+        edgeGuide: EdgeSteerGuideState? = null,
     ) {
         val dt = Gdx.graphics.deltaTime.coerceIn(0f, 0.05f)
         uiClock += dt
@@ -1380,7 +1473,8 @@ class HudOverlay(
             UiIcons.drawTimeOfDayIcon(shapes, l.btnTimeOfDay, config.daytime, COL_SUN, COL_MOON, COL_SURFACE_BASE)
         }
 
-        // 1D. Bottom driving pads (Touch Buttons or analog Drag Slider, mirrors when swapControls is ON)
+        // 1D. Bottom driving controls (split EDGE_STEER with translucent fade-out, or DRAG_SLIDER)
+        val isEdgeSteer = config.controlLayout == ControlLayout.EDGE_STEER
         if (config.controlLayout == ControlLayout.DRAG_SLIDER) {
             val sRect = l.dragSlider
             val sliderActive = dragSliderPointerId >= 0
@@ -1409,18 +1503,56 @@ class HudOverlay(
             UiIcons.drawLeftChevron(shapes, UiRect(sRect.x + 6f, trackCy - 8f, 16f, 16f), COL_TEXT_SECONDARY)
             UiIcons.drawRightChevron(shapes, UiRect(sRect.right - 22f, trackCy - 8f, 16f, 16f), COL_TEXT_SECONDARY)
         } else {
-            drawActionButton(l.btnLeft, active = leftHeld, accent = COL_ACCENT_PRIMARY, radius = 14f, daytime = daytime)
-            UiIcons.drawLeftChevron(shapes, l.btnLeft, COL_TEXT_PRIMARY)
-
-            drawActionButton(l.btnRight, active = rightHeld, accent = COL_ACCENT_PRIMARY, radius = 14f, daytime = daytime)
-            UiIcons.drawRightChevron(shapes, l.btnRight, COL_TEXT_PRIMARY)
+            val gAlpha = edgeGuide?.guideAlpha ?: 0f
+            val leftGlow = edgeGuide?.pressedGlowAlpha(leftHeld, reducedMotion) ?: 0f
+            val rightGlow = edgeGuide?.pressedGlowAlpha(rightHeld, reducedMotion) ?: 0f
+            UiIcons.drawEdgeSteerGuide(
+                shapes = shapes,
+                rect = l.btnLeft,
+                isLeft = true,
+                guideAlpha = gAlpha,
+                pressed = leftHeld,
+                pressedGlowAlpha = leftGlow,
+                daytime = daytime,
+                scratchColor = tmpColor,
+                bgColor = COL_SPLASH_BG,
+                accentColor = COL_ACCENT_PRIMARY,
+                chevronColor = COL_TEXT_PRIMARY,
+            )
+            UiIcons.drawEdgeSteerGuide(
+                shapes = shapes,
+                rect = l.btnRight,
+                isLeft = false,
+                guideAlpha = gAlpha,
+                pressed = rightHeld,
+                pressedGlowAlpha = rightGlow,
+                daytime = daytime,
+                scratchColor = tmpColor,
+                bgColor = COL_SPLASH_BG,
+                accentColor = COL_ACCENT_PRIMARY,
+                chevronColor = COL_TEXT_PRIMARY,
+            )
         }
 
         drawActionButton(l.btnBrake, active = brakeHeld, accent = COL_BRAKE, radius = 14f, daytime = daytime)
         UiIcons.drawBrakeIcon(shapes, l.btnBrake, COL_BRAKE_ICON)
 
-        drawActionButton(l.btnBoost, active = boostHeld || sim.isBoosting, accent = COL_NITRO_BOOST, radius = 14f, daytime = daytime)
-        UiIcons.drawBoostIcon(shapes, l.btnBoost, COL_NITRO_ICON)
+        val boostActive = boostHeld || boostLatched || sim.isBoosting
+        drawActionButton(l.btnBoost, active = boostActive, accent = COL_NITRO_BOOST, radius = 14f, daytime = daytime)
+        if (isEdgeSteer && boostLatched) {
+            tmpBorderColor.set(COL_NITRO_ICON.r, COL_NITRO_ICON.g, COL_NITRO_ICON.b, 0.96f)
+            shapes.color = tmpBorderColor
+            UiIcons.drawRoundedRectBorder(
+                shapes,
+                l.btnBoost.x - 3f,
+                l.btnBoost.y - 3f,
+                l.btnBoost.width + 6f,
+                l.btnBoost.height + 6f,
+                16f,
+                2.5f,
+            )
+        }
+        UiIcons.drawBoostIcon(shapes, l.btnBoost, if (boostLatched) COL_TEXT_PRIMARY else COL_NITRO_ICON)
 
         // 1E. Optional 6-Pillar Pipeline Inspector Drawer (>= 48f rows, >= 8f gap)
         if (showInspectorDrawer) {
@@ -3829,9 +3961,9 @@ class HudOverlay(
         private const val LABEL_APPLY_LUT = "APPLY LUT"
         private const val LABEL_LUT_APPLIED = "LUT APPLIED"
 
-        private const val TIP_STEER = "STEER L / R"
+        private const val TIP_STEER = "EDGE STEER L/R"
         private const val TIP_DRIFT = "DRIFT = NITRO"
-        private const val TIP_BOOST = "BOOST PADS"
+        private const val TIP_BOOST = "TAP NITRO"
         private const val TIP_CHECKPOINT = "GATES +TIME"
     }
 }

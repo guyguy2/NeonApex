@@ -72,7 +72,7 @@ data class RenderConfig(
     var defaultRadioStation: RadioStation = RadioStation.SYNTHWAVE_DRIVE,
     var musicVolume: Float = SettingsBounds.DEFAULT_MUSIC_VOLUME,
     var sfxVolume: Float = SettingsBounds.DEFAULT_SFX_VOLUME,
-    var controlLayout: ControlLayout = ControlLayout.TOUCH_BUTTONS,
+    var controlLayout: ControlLayout = ControlLayout.EDGE_STEER,
     var steerSensitivity: SteerSensitivity = SteerSensitivity.MEDIUM,
     var swapControls: Boolean = false,
     var hapticsEnabled: Boolean = true,

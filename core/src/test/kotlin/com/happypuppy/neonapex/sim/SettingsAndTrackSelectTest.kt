@@ -26,7 +26,7 @@ class SettingsAndTrackSelectTest {
         assertEquals(RadioStation.SYNTHWAVE_DRIVE, cfg.radioStation)
 
         // Controls defaults
-        assertEquals(ControlLayout.TOUCH_BUTTONS, cfg.controlLayout)
+        assertEquals(ControlLayout.EDGE_STEER, cfg.controlLayout)
         assertEquals(SteerSensitivity.MEDIUM, cfg.steerSensitivity)
         assertEquals(1.0f, cfg.steerSensitivity.multiplier, 1e-4f)
         assertFalse(cfg.swapControls)

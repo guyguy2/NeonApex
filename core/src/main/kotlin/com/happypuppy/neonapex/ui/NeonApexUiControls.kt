@@ -205,7 +205,7 @@ data class HudLayout(
     val btnOnboardingClose: UiRect,
     // Mode flags
     val showDebugChrome: Boolean,
-    val controlLayout: ControlLayout = ControlLayout.TOUCH_BUTTONS,
+    val controlLayout: ControlLayout = ControlLayout.EDGE_STEER,
     val swapControls: Boolean = false,
     val inspectorCompact: Boolean = false,
     val settingsCompact: Boolean = false,
@@ -400,7 +400,7 @@ object NeonApexUiControls {
     fun computeLayout(
         m: HudViewportMetrics,
         showDebugChrome: Boolean = false,
-        controlLayout: ControlLayout = ControlLayout.TOUCH_BUTTONS,
+        controlLayout: ControlLayout = ControlLayout.EDGE_STEER,
         swapControls: Boolean = false,
     ): HudLayout {
         val left = m.safeLeft
@@ -455,26 +455,24 @@ object NeonApexUiControls {
         val btnAutopilot = UiRect(rightAnchor - iconStep * 4f, topBtnY, iconSize, iconSize)
         val btnTimeOfDay = UiRect(rightAnchor - iconStep * 5f, topBtnY, iconSize, iconSize)
 
-        // Bottom driving pads anchored to safe edges (>= 24 edge inset, 12 gap).
-        // Swap Left/Right mirrors steering and pedals for left-handed accessibility.
-        val padY = bottom + 24f
-        val padH = 96f
+        // Bottom driving controls.
+        // EDGE_STEER (default): Left/Right thumb zones sit flush along the safe left/right edges
+        // (keeping >= 55% open center highway); Brake/Boost sit inboard-bottom with 12 gap.
+        // Swap Left/Right swaps inboard Brake/Boost under EDGE_STEER (never flips L/R screen edges),
+        // and mirrors slider vs pedal clusters under DRAG_SLIDER.
+        val isEdgeSteer = controlLayout == ControlLayout.EDGE_STEER
+        val padY = if (isEdgeSteer) bottom + 20f else bottom + 24f
+        val padH = if (isEdgeSteer) 92f else 96f
         val steerW = 114f
         val steerGap = 12f
         val steerClusterW = steerW * 2f + steerGap
-        val boostW = 118f
-        val brakeW = 110f
+        val boostW = if (isEdgeSteer) 112f else 118f
+        val brakeW = if (isEdgeSteer) 104f else 110f
         val pedalGap = 12f
         val pedalClusterW = brakeW + pedalGap + boostW
 
         val steerClusterX = if (swapControls) right - 24f - steerClusterW else left + 24f
         val pedalClusterX = if (swapControls) left + 24f else right - 24f - pedalClusterW
-
-        val btnLeft = UiRect(steerClusterX, padY, steerW, padH)
-        val btnRight = UiRect(steerClusterX + steerW + steerGap, padY, steerW, padH)
-        val dragSlider = UiRect(steerClusterX, padY, steerClusterW, padH)
-        val btnBrake = UiRect(pedalClusterX, padY, brakeW, padH)
-        val btnBoost = UiRect(pedalClusterX + brakeW + pedalGap, padY, boostW, padH)
 
         // Collapsible 6-pillar pipeline inspector (every row >= 48f tall with >= 8f gap!)
         val rowH = MIN_TOUCH_TARGET
@@ -499,6 +497,36 @@ object NeonApexUiControls {
         }
         val panelY = (maxPanelTop - panelH).coerceAtLeast(minPanelBottom)
         val inspectorPanel = UiRect(right - 20f - panelW, panelY, panelW, panelH)
+
+        val btnLeft: UiRect
+        val btnRight: UiRect
+        val dragSlider = UiRect(steerClusterX, padY, steerClusterW, padH)
+        val btnBrake: UiRect
+        val btnBoost: UiRect
+        if (isEdgeSteer) {
+            val edgeW = (m.safeWidth * 0.125f).coerceIn(156f, 196f)
+            val baseEdgeH = 220f
+            val maxEdgeH = if (showDebugChrome) {
+                (inspectorPanel.y - MIN_CONTROL_GAP - bottom).coerceAtLeast(112f)
+            } else {
+                baseEdgeH
+            }
+            val edgeH = baseEdgeH.coerceAtMost(maxEdgeH)
+            btnLeft = UiRect(left, bottom, edgeW, edgeH)
+            btnRight = UiRect(right - edgeW, bottom, edgeW, edgeH)
+            if (swapControls) {
+                btnBoost = UiRect(btnLeft.right + 12f, padY, boostW, padH)
+                btnBrake = UiRect(btnRight.x - 12f - brakeW, padY, brakeW, padH)
+            } else {
+                btnBrake = UiRect(btnLeft.right + 12f, padY, brakeW, padH)
+                btnBoost = UiRect(btnRight.x - 12f - boostW, padY, boostW, padH)
+            }
+        } else {
+            btnLeft = UiRect(steerClusterX, padY, steerW, padH)
+            btnRight = UiRect(steerClusterX + steerW + steerGap, padY, steerW, padH)
+            btnBrake = UiRect(pedalClusterX, padY, brakeW, padH)
+            btnBoost = UiRect(pedalClusterX + brakeW + pedalGap, padY, boostW, padH)
+        }
 
         val firstRowTop = inspectorPanel.top - panelHeaderH - panelPadTop
         val innerInspW = inspectorPanel.width - 28f
@@ -845,6 +873,214 @@ object NeonApexUiControls {
             inspectorCompact = inspectorCompact,
             settingsCompact = settingsCompact,
         )
+    }
+}
+
+/**
+ * Pure-Kotlin, zero-allocation state controller for the translucent split-edge steering guides.
+ *
+ * Behavior:
+ * - First race before the player learns steering (`initialSeen == false`): starts translucent at
+ *   [INITIAL_ALPHA], then fades out smoothly over [FADE_DURATION_SEC] to `0f` once the player
+ *   performs >= [REQUIRED_STEER_INPUTS_PER_SIDE] left and right inputs (after [MIN_LEARN_SEC])
+ *   or after [TIMEOUT_SEC].
+ * - Fresh session reminder (`initialSeen == true` on a new process instance): shows a brief subtle
+ *   guide at [SESSION_REMINDER_ALPHA] for [SESSION_REMINDER_SEC] (or until the player steers both
+ *   sides) and fades out over [SESSION_FADE_SEC]. Retries within the same session stay invisible.
+ * - `PAUSED -> HELP / CONTROLS` ([reopenFromHelp]): re-shows full guide until [TIMEOUT_SEC].
+ * - Honors `reducedMotion`: transitions directly to `0f` without slow fade or pulse.
+ * - Pressed edge feedback ([pressedGlowAlpha]) remains available even after idle alpha hits `0f`.
+ */
+class EdgeSteerGuideState(
+    initialSeen: Boolean = false,
+) {
+    var seen: Boolean = initialSeen
+        private set
+    var leftPressCount: Int = 0
+        private set
+    var rightPressCount: Int = 0
+        private set
+    var elapsedSec: Float = 0f
+        private set
+    var guideAlpha: Float = 0f
+        private set
+    var active: Boolean = false
+        private set
+    var fading: Boolean = false
+        private set
+
+    private var fadeElapsedSec: Float = 0f
+    private var fadeStartAlpha: Float = 0f
+    private var fadeDurationSec: Float = FADE_DURATION_SEC
+    private var activeTimeoutSec: Float = TIMEOUT_SEC
+    private var manualReopen: Boolean = false
+    private var briefReminderMode: Boolean = false
+    private var sessionReminderShown: Boolean = false
+    private var prevLeftHeld: Boolean = false
+    private var prevRightHeld: Boolean = false
+    private var leftHoldAccumSec: Float = 0f
+    private var rightHoldAccumSec: Float = 0f
+
+    fun onEnterPlaying(isNewRace: Boolean = true) {
+        if (!isNewRace && active) return
+        resetCounters()
+        when {
+            !seen -> {
+                active = true
+                fading = false
+                manualReopen = false
+                briefReminderMode = false
+                guideAlpha = INITIAL_ALPHA
+                activeTimeoutSec = TIMEOUT_SEC
+                fadeDurationSec = FADE_DURATION_SEC
+            }
+            isNewRace && !sessionReminderShown -> {
+                sessionReminderShown = true
+                active = true
+                fading = false
+                manualReopen = false
+                briefReminderMode = true
+                guideAlpha = SESSION_REMINDER_ALPHA
+                activeTimeoutSec = SESSION_REMINDER_SEC
+                fadeDurationSec = SESSION_FADE_SEC
+            }
+            else -> {
+                active = false
+                fading = false
+                manualReopen = false
+                briefReminderMode = false
+                guideAlpha = 0f
+            }
+        }
+    }
+
+    fun reopenFromHelp() {
+        resetCounters()
+        active = true
+        fading = false
+        manualReopen = true
+        briefReminderMode = false
+        guideAlpha = INITIAL_ALPHA
+        activeTimeoutSec = TIMEOUT_SEC
+        fadeDurationSec = FADE_DURATION_SEC
+    }
+
+    fun markSeen(value: Boolean) {
+        seen = value
+        if (!value) {
+            sessionReminderShown = false
+        }
+    }
+
+    fun dismissImmediate() {
+        active = false
+        fading = false
+        manualReopen = false
+        briefReminderMode = false
+        guideAlpha = 0f
+        fadeElapsedSec = 0f
+    }
+
+    fun update(
+        dt: Float,
+        leftHeld: Boolean,
+        rightHeld: Boolean,
+        reducedMotion: Boolean,
+    ) {
+        if (leftHeld && !prevLeftHeld) leftPressCount++
+        if (rightHeld && !prevRightHeld) rightPressCount++
+        prevLeftHeld = leftHeld
+        prevRightHeld = rightHeld
+
+        if (!active && !fading) return
+        val step = if (dt.isNaN() || dt <= 0f) 0f else dt.coerceAtMost(MAX_STEP_DT)
+        elapsedSec += step
+        if (leftHeld) leftHoldAccumSec += step
+        if (rightHeld) rightHoldAccumSec += step
+
+        if (!fading) {
+            val masteredByTaps = leftPressCount >= REQUIRED_STEER_INPUTS_PER_SIDE &&
+                rightPressCount >= REQUIRED_STEER_INPUTS_PER_SIDE
+            val masteredByHold = leftHoldAccumSec >= MIN_HOLD_PER_SIDE_SEC &&
+                rightHoldAccumSec >= MIN_HOLD_PER_SIDE_SEC
+            val learnedFull = !manualReopen && !briefReminderMode &&
+                (masteredByTaps || masteredByHold) &&
+                elapsedSec >= MIN_LEARN_SEC
+            val learnedReminder = briefReminderMode &&
+                leftPressCount >= 1 && rightPressCount >= 1 &&
+                elapsedSec >= MIN_REMINDER_LEARN_SEC
+            val timedOut = elapsedSec >= activeTimeoutSec
+
+            if (learnedFull || learnedReminder || timedOut) {
+                if (!manualReopen && !seen) {
+                    seen = true
+                }
+                if (reducedMotion) {
+                    active = false
+                    fading = false
+                    guideAlpha = 0f
+                } else {
+                    fading = true
+                    fadeElapsedSec = 0f
+                    fadeStartAlpha = guideAlpha
+                }
+            }
+        }
+
+        if (fading) {
+            if (reducedMotion) {
+                active = false
+                fading = false
+                guideAlpha = 0f
+            } else {
+                fadeElapsedSec += step
+                val t = (fadeElapsedSec / fadeDurationSec).coerceIn(0f, 1f)
+                // Smoothstep ease-out curve for calm fade with zero bounce
+                val eased = t * t * (3f - 2f * t)
+                guideAlpha = (fadeStartAlpha * (1f - eased)).coerceIn(0f, INITIAL_ALPHA)
+                if (t >= 1f) {
+                    active = false
+                    fading = false
+                    guideAlpha = 0f
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns subtle edge rim-glow alpha while a thumb presses an edge steering zone.
+     * Works even after the idle guide has faded to `0f` so touch confirmation stays clear.
+     */
+    fun pressedGlowAlpha(held: Boolean, reducedMotion: Boolean): Float {
+        if (!held) return 0f
+        return if (reducedMotion) PRESSED_GLOW_ALPHA else PRESSED_GLOW_ALPHA
+    }
+
+    private fun resetCounters() {
+        leftPressCount = 0
+        rightPressCount = 0
+        elapsedSec = 0f
+        fadeElapsedSec = 0f
+        fadeStartAlpha = 0f
+        leftHoldAccumSec = 0f
+        rightHoldAccumSec = 0f
+        prevLeftHeld = false
+        prevRightHeld = false
+    }
+
+    companion object {
+        const val INITIAL_ALPHA = 0.34f
+        const val SESSION_REMINDER_ALPHA = 0.26f
+        const val PRESSED_GLOW_ALPHA = 0.24f
+        const val MIN_LEARN_SEC = 3.0f
+        const val MIN_REMINDER_LEARN_SEC = 1.2f
+        const val MIN_HOLD_PER_SIDE_SEC = 0.35f
+        const val TIMEOUT_SEC = 7.0f
+        const val FADE_DURATION_SEC = 1.2f
+        const val SESSION_REMINDER_SEC = 2.8f
+        const val SESSION_FADE_SEC = 0.9f
+        const val REQUIRED_STEER_INPUTS_PER_SIDE = 2
+        private const val MAX_STEP_DT = 0.05f
     }
 }
 

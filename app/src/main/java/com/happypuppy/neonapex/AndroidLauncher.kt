@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -20,6 +21,7 @@ import android.window.OnBackInvokedDispatcher
 import com.badlogic.gdx.backends.android.AndroidApplication
 import com.badlogic.gdx.backends.android.AndroidApplicationConfiguration
 import com.happypuppy.neonapex.sim.AppBuildInfo
+import com.happypuppy.neonapex.sim.GestureExclusionRect
 import com.happypuppy.neonapex.sim.HapticKind
 import com.happypuppy.neonapex.sim.PlatformCallbacks
 
@@ -69,6 +71,7 @@ class AndroidLauncher : AndroidApplication() {
                 onOpenPrivacyPolicy = { openPrivacyPolicy() },
                 onRateApp = { openPlayStore() },
                 onVibrate = { kind -> performHaptic(kind) },
+                onGestureExclusionChanged = { rects -> updateGestureExclusion(rects) },
             ),
         )
         game.setSystemReducedMotion(isSystemAnimatorDisabled())
@@ -202,6 +205,25 @@ class AndroidLauncher : AndroidApplication() {
             startActivity(intent)
         } catch (_: ActivityNotFoundException) {
             // No browser installed on device; fail safely.
+        }
+    }
+
+    private fun updateGestureExclusion(rects: List<GestureExclusionRect>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val maxHeightPx = (200f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        val androidRects = if (rects.isEmpty()) {
+            emptyList()
+        } else {
+            rects.map { r ->
+                val height = (r.bottomPx - r.topPx).coerceIn(0, maxHeightPx)
+                val clampedTop = (r.bottomPx - height).coerceAtLeast(0)
+                Rect(r.leftPx, clampedTop, r.rightPx, r.bottomPx)
+            }
+        }
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) {
+                window.decorView.systemGestureExclusionRects = androidRects
+            }
         }
     }
 

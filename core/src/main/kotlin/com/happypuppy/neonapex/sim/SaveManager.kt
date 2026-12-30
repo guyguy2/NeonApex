@@ -32,7 +32,7 @@ data class SavedSettings(
     val sfxVolume: Float = SettingsBounds.DEFAULT_SFX_VOLUME,
     val defaultRadioStation: RadioStation = RadioStation.SYNTHWAVE_DRIVE,
     val radioStation: RadioStation = RadioStation.SYNTHWAVE_DRIVE,
-    val controlLayout: ControlLayout = ControlLayout.TOUCH_BUTTONS,
+    val controlLayout: ControlLayout = ControlLayout.EDGE_STEER,
     val steerSensitivity: SteerSensitivity = SteerSensitivity.MEDIUM,
     val swapControls: Boolean = false,
     val hapticsEnabled: Boolean = true,
@@ -978,7 +978,7 @@ object SaveJsonCodec {
             controlLayout = parseEnum(
                 settingsObj?.stringOrNull("controlLayout"),
                 ControlLayout.entries,
-                ControlLayout.TOUCH_BUTTONS,
+                ControlLayout.EDGE_STEER,
             ),
             steerSensitivity = parseEnum(
                 settingsObj?.stringOrNull("steerSensitivity"),

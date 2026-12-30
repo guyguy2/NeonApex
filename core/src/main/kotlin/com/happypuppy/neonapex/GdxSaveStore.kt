@@ -133,7 +133,7 @@ class GdxSaveStore(
                     defaultRadioStation = defaultRadio,
                     radioStation = defaultRadio,
                     controlLayout = ControlLayout.entries[
-                        prefs.getInteger("control_layout", ControlLayout.TOUCH_BUTTONS.ordinal)
+                        prefs.getInteger("control_layout", ControlLayout.EDGE_STEER.ordinal)
                             .coerceIn(0, ControlLayout.entries.lastIndex),
                     ],
                     steerSensitivity = SteerSensitivity.entries[

@@ -33,6 +33,7 @@ import com.happypuppy.neonapex.sim.SafeAreaInsets
 import com.happypuppy.neonapex.sim.SaveLoadStatus
 import com.happypuppy.neonapex.sim.SaveManager
 import com.happypuppy.neonapex.sim.Tuning
+import com.happypuppy.neonapex.ui.EdgeSteerGuideState
 import com.happypuppy.neonapex.ui.HudAction
 import com.happypuppy.neonapex.ui.HudOverlay
 import com.happypuppy.neonapex.ui.OnboardingCueState
@@ -64,6 +65,7 @@ class NeonApexGame(
     private val sessionRecords = SessionRecords()
     private val splashIntro = SplashIntroState()
     private lateinit var onboardingCue: OnboardingCueState
+    private lateinit var edgeSteerGuide: EdgeSteerGuideState
     private var lastResultsSummary: ResultsSummary? = null
     private var lastClearedLevelTimeBonus: Int = 0
     private var lastClearedCleanBonus: Int = 0
@@ -267,13 +269,25 @@ class NeonApexGame(
             if (::onboardingCue.isInitialized) {
                 if (stateMachine.phase == GamePhase.PLAYING && prevPhaseForOnboarding != GamePhase.PLAYING) {
                     onboardingCue.onEnterPlaying()
+                    if (::edgeSteerGuide.isInitialized) {
+                        edgeSteerGuide.onEnterPlaying(isNewRace = prevPhaseForOnboarding != GamePhase.PAUSED)
+                    }
                 }
                 if (stateMachine.phase == GamePhase.PLAYING) {
+                    val dtStep = dt.coerceIn(0f, 0.05f)
                     onboardingCue.update(
-                        dt = dt.coerceIn(0f, 0.05f),
+                        dt = dtStep,
                         steered = abs(isolatedInput.steer) > 0.1f,
                         boostedOrBraked = isolatedInput.boost || isolatedInput.brake,
                     )
+                    if (::edgeSteerGuide.isInitialized && config.controlLayout == com.happypuppy.neonapex.sim.ControlLayout.EDGE_STEER) {
+                        edgeSteerGuide.update(
+                            dt = dtStep,
+                            leftHeld = hud.isLeftHeld(),
+                            rightHeld = hud.isRightHeld(),
+                            reducedMotion = reducedMotion,
+                        )
+                    }
                 }
                 if (onboardingCue.consumeSeenPersistedFlag()) {
                     if (::saveManager.isInitialized) {
@@ -282,6 +296,10 @@ class NeonApexGame(
                 }
                 prevPhaseForOnboarding = stateMachine.phase
             }
+        }
+
+        hud.pollGestureExclusionUpdate(stateMachine.phase, config)?.let { rects ->
+            callbacks.onGestureExclusionChanged(rects)
         }
 
         soundEngine.updateEngine(
@@ -313,6 +331,7 @@ class NeonApexGame(
             splashState = splashIntro,
             reducedMotion = reducedMotion,
             records = sessionRecords,
+            edgeGuide = if (::edgeSteerGuide.isInitialized) edgeSteerGuide else null,
         )
     }
 
@@ -490,6 +509,9 @@ class NeonApexGame(
                 if (::onboardingCue.isInitialized) {
                     onboardingCue.reopenFromHelp()
                 }
+                if (::edgeSteerGuide.isInitialized) {
+                    edgeSteerGuide.reopenFromHelp()
+                }
                 if (stateMachine.phase == GamePhase.SETTINGS) {
                     stateMachine.returnToParent()
                 }
@@ -558,6 +580,7 @@ class NeonApexGame(
                 }
                 lastResultsSummary = null
                 onboardingCue = OnboardingCueState(initialSeen = false)
+                edgeSteerGuide = EdgeSteerGuideState(initialSeen = false)
                 hud.notifyProgressReset()
                 playUiBackSfx()
                 triggerHaptic(HapticKind.COLLISION)
@@ -863,6 +886,7 @@ class NeonApexGame(
         }
         config.applyGarageSelection(data.garage)
         onboardingCue = OnboardingCueState(initialSeen = data.onboardingSeen)
+        edgeSteerGuide = EdgeSteerGuideState(initialSeen = data.onboardingSeen)
         sessionRecords.hydrateFromSaveData(data)
     }
 

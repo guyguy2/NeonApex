@@ -753,8 +753,8 @@ class RacingSimulation(
         prevPlayBoostHeld = effectiveInput.boost
 
         val steerInput = effectiveInput.steer.coerceIn(-1f, 1f)
-        val wantsBoost = effectiveInput.boost && nitro > 1f
         isBraking = effectiveInput.brake
+        val wantsBoost = effectiveInput.boost && !isBraking && nitro > 1f
         isBoosting = wantsBoost || padBoostTimer > 0f
 
         // Slipstream / drafting evaluation before speed & nitro update

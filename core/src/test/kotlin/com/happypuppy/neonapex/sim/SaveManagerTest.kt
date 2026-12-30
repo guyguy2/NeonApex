@@ -256,7 +256,7 @@ class SaveManagerTest {
         assertEquals(0.0f, v0Res.data.settings.sfxVolume, 1e-4f)
         assertEquals(RadioStation.TURBO_PULSE, v0Res.data.settings.defaultRadioStation)
         assertEquals(RadioStation.TURBO_PULSE, v0Res.data.settings.radioStation)
-        assertEquals(ControlLayout.TOUCH_BUTTONS, v0Res.data.settings.controlLayout)
+        assertEquals(ControlLayout.EDGE_STEER, v0Res.data.settings.controlLayout)
         assertEquals(SteerSensitivity.HIGH, v0Res.data.settings.steerSensitivity)
         assertTrue(v0Res.data.settings.swapControls)
 

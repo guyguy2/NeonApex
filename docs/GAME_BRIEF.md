@@ -129,10 +129,10 @@ PLAYING
   - **Top-Center:** Arcade Countdown Timer (large tabular numerals; emerald normal, pulsing crimson `<= 10.0s`), compact Lap + Checkpoint pip strip (`LAP 1/2`), and Score + active Combo multiplier chip (`x3 NEAR MISS` with decay bar).
   - **Top-Right:** Tier 1 `Pause` button (`>= 52x52`, crisp drawn dual bars), optional Camera angle cycle button (`>= 50x50`), and Mute toggle (`>= 50x50`) with `>= 8` spacing.
   - **Center Floating Channel:** Non-overlapping transient callouts (`+12s TIME EXTEND`, `NEAR MISS +250 x3`, `SLIPSTREAM`, `CLEAN LAP +500`, `LAP 2`).
-  - **Bottom Controls (Safe Edge Inset >= 20 units):**
-    - Default *Touch Buttons*: Left/Right steering pads bottom-left (`116x96`), Brake/Drift + Nitro Boost bottom-right (`114x96`), tracked strictly by `pointerId` for reliable multi-touch.
+  - **Bottom Controls (Safe Edge Inset, Owner Exception to Generic 16-24 Horizontal Inset):**
+    - Default *Edge Steer*: Left/Right steering thumb zones sit flush along the **left** and **right** safe screen edges (`edgeW` in `156..196`, `edgeH <= 220`, cutout-margin hit forgiveness + Android `setSystemGestureExclusionRects`), leaving `>= 55%` open center highway. Edge visual guides start semi-transparent (`alpha = 0.34f`), smoothly fade to `0f` idle opacity once the player demonstrates left and right steering (or brief new-session reminder / timeout), show a subtle rim glow while pressed, honor `reducedMotion`, and re-appear via `PAUSED -> HELP / CONTROLS`. Inboard-bottom Tier 1 buttons (`Brake/Drift` `104x92` inboard-left, `Nitro Boost` `112x92` inboard-right, `12` gap) remain always visible; Nitro uses **pure tap-to-toggle** (cancelled by second tap, depletion, pause, finish, or Brake).
     - Optional *Drag Slider*: Horizontal steering thumb-pad on bottom-left with `12%` center deadzone and clamped `[-1, 1]` analog steering.
-    - Optional *Swap Left/Right*: Mirrors steering and pedals for left-handed comfort.
+    - Optional *Swap Left/Right*: Swaps inboard Brake/Boost sides under *Edge Steer* (keeping Left Edge = Left, Right Edge = Right) and mirrors slider/pedal clusters under *Drag Slider*.
 
 #### 5.5 Pause Menu (`PAUSED`)
 - **Presentation:** Centered Dark Arcade card (`#11182C` at 95% alpha, `16` corner radius, `2px` `#2B3A5C` border, max width `420`) over `#070B16` 72% scrim.
@@ -160,7 +160,7 @@ Grouped cards (`#11182C` surface, `16` radius, `1-2px` `#2B3A5C` border, `>= 48`
   - SFX / Engine Volume (stepped slider `0% - 100%`)
   - Default Radio Station (`Synthwave Drive` / `Tokyo Rain` / `Turbo Pulse` / `Midnight Bass` / `Off`)
 - **Controls**
-  - Control Layout (`Touch Buttons` / `Drag Slider`)
+  - Control Layout (`Edge Steer` / `Drag Slider`)
   - Steering Sensitivity (`Low` / `Medium` / `High`)
   - Swap Left / Right Controls (left-handed accessibility switch)
   - Haptics (switch, default `ON`)
@@ -192,8 +192,8 @@ Follows HappyPuppyApps game About standard (`STANDARDS.md` Sec 2.3):
 
 #### 5.9 First-Run Onboarding
 - On the player's first `PLAYING` run (`onboardingSeen == false`), show a brief, non-blocking translucent callout strip above the driving controls during the first 6 seconds (or until the player steers + boosts):
-  - Left cue: `"STEER & DRIFT CORNERS TO CHARGE NITRO"`
-  - Right cue: `"TAP BOOST ON STRAIGHTS & HIT GREEN GATES"`
+  - Left cue: `"EDGE STEER L/R"` and `"DRIFT = NITRO"` (plus translucent left/right edge guides that fade out once steering is demonstrated)
+  - Right cue: `"TAP NITRO"` and `"GATES +TIME"`
 - Auto-dismisses cleanly, sets `onboardingSeen = true` in `SaveManager`, never repeats automatically, and remains viewable on demand from `PAUSED -> HELP / CONTROLS`.
 
 ---

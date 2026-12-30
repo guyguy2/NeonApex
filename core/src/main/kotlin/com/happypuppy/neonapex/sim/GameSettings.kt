@@ -8,9 +8,12 @@ import kotlin.math.roundToInt
 /**
  * Playable control schemes for Neon Apex.
  * Only fully implemented and playable schemes are exposed.
+ *
+ * [EDGE_STEER] intentionally occupies ordinal 0 so legacy ordinal-based Preferences migrate
+ * cleanly to the new split-edge default.
  */
 enum class ControlLayout(val label: String, val shortLabel: String) {
-    TOUCH_BUTTONS("Touch Buttons", "BUTTONS"),
+    EDGE_STEER("Edge Steer", "EDGE"),
     DRAG_SLIDER("Drag Slider", "SLIDER"),
     ;
 
@@ -167,6 +170,17 @@ data class AppBuildInfo(
 }
 
 /**
+ * Pure-Kotlin screen-space pixel rectangle for Android system gesture exclusion
+ * (zero android.* imports in :core).
+ */
+data class GestureExclusionRect(
+    val leftPx: Int,
+    val topPx: Int,
+    val rightPx: Int,
+    val bottomPx: Int,
+)
+
+/**
  * Platform-side bridges wired from AndroidLauncher (zero android.* imports in :core).
  */
 class PlatformCallbacks(
@@ -174,6 +188,7 @@ class PlatformCallbacks(
     val onOpenPrivacyPolicy: () -> Unit = {},
     val onRateApp: () -> Unit = {},
     val onVibrate: (HapticKind) -> Unit = {},
+    val onGestureExclusionChanged: (List<GestureExclusionRect>) -> Unit = {},
 )
 
 object SettingsBounds {
@@ -228,6 +243,27 @@ object SteerInputMapper {
 
     fun applySensitivity(rawSteer: Float, sensitivity: SteerSensitivity): Float =
         (rawSteer * sensitivity.multiplier).coerceIn(-1.5f, 1.5f)
+
+    /**
+     * Maps split left/right edge touch-zone steering (including outer cutout bezel forgiveness)
+     * in [ControlLayout.EDGE_STEER] mode. Returns -1f (left), +1f (right), or 0f (center dead area).
+     */
+    fun mapEdgeTouchSteer(
+        tx: Float,
+        ty: Float,
+        safeBottom: Float,
+        safeHeight: Float,
+        leftZoneRight: Float,
+        rightZoneLeft: Float,
+    ): Float {
+        val steerMaxY = safeBottom + safeHeight * 0.55f
+        if (ty < 0f || ty > steerMaxY) return 0f
+        return when {
+            tx <= leftZoneRight -> -1f
+            tx >= rightZoneLeft -> 1f
+            else -> 0f
+        }
+    }
 
     /**
      * Maps fallback touch-zone steering on the steering half of the safe viewport,

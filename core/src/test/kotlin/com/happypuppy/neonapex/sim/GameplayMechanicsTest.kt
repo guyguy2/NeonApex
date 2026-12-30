@@ -288,6 +288,27 @@ class GameplayMechanicsTest {
     }
 
     @Test
+    fun brakingWhileHoldingBoostDoesNotDrainNitro() {
+        val noPadLevel = Levels.all.first().copy(boostPadCount = 0, initialTimeSec = 60f)
+        val sim = RacingSimulation(level = noPadLevel)
+        for (r in sim.rivals) {
+            r.distance = sim.track.wrapDistance(sim.playerDistance + 900f)
+            r.laneTimer = 99f
+        }
+        // Drain nitro partway so we can verify it does not drop further while braking + boosting
+        repeat(40) {
+            sim.step(RacingSimulation.FIXED_STEP, ControlInput(boost = true))
+        }
+        val nitroBefore = sim.nitro
+        val speedBefore = sim.speed
+        repeat(20) {
+            sim.step(RacingSimulation.FIXED_STEP, ControlInput(boost = true, brake = true))
+        }
+        assertTrue("Braking must decelerate even if boost is held", sim.speed < speedBefore)
+        assertTrue("Nitro must not drain while braking (before=$nitroBefore after=${sim.nitro})", sim.nitro >= nitroBefore)
+    }
+
+    @Test
     fun comboDecaysAfterTimerAndResetsImmediatelyOnCollision() {
         val sim = RacingSimulation()
         for (r in sim.rivals) {

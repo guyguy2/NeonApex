@@ -645,33 +645,101 @@ class UiIconControlsTest {
     }
 
     @Test
-    fun swapControlsMirrorsTouchButtonsAndFallbackTouchZones() {
+    fun swapControlsSwapsInboardPedalsUnderEdgeSteerWithoutFlippingEdges() {
         val metrics = HudViewportMetrics.compute(2424, 1080, SafeAreaInsets(leftPx = 120, bottomPx = 72))
-        val normal = NeonApexUiControls.computeLayout(metrics, controlLayout = ControlLayout.TOUCH_BUTTONS, swapControls = false)
-        val swapped = NeonApexUiControls.computeLayout(metrics, controlLayout = ControlLayout.TOUCH_BUTTONS, swapControls = true)
+        val normal = NeonApexUiControls.computeLayout(metrics, controlLayout = ControlLayout.EDGE_STEER, swapControls = false)
+        val swapped = NeonApexUiControls.computeLayout(metrics, controlLayout = ControlLayout.EDGE_STEER, swapControls = true)
 
-        assertTrue("Normal TOUCH_BUTTONS left/right sit left of center", normal.btnRight.centerX < normal.safeBounds.centerX)
-        assertTrue("Normal TOUCH_BUTTONS pedals sit right of center", normal.btnBrake.centerX > normal.safeBounds.centerX)
-        assertTrue("Swapped TOUCH_BUTTONS left/right sit right of center", swapped.btnLeft.centerX > swapped.safeBounds.centerX)
-        assertTrue("Swapped TOUCH_BUTTONS pedals sit left of center", swapped.btnBoost.centerX < swapped.safeBounds.centerX)
-        assertTrue("Swapped left stays left of swapped right", swapped.btnLeft.x < swapped.btnRight.x)
-        assertTrue("Swapped brake stays left of swapped boost", swapped.btnBrake.x < swapped.btnBoost.x)
+        // Split-edge steering sits flush on left and right safe edges and keeps >= 55% open center road
+        assertEquals(metrics.safeLeft, normal.btnLeft.x, 0.01f)
+        assertEquals(metrics.safeRight, normal.btnRight.right, 0.01f)
+        val centerGapNormal = normal.btnRight.x - normal.btnLeft.right
+        assertTrue(
+            "Expected >= 55% open center highway on Pixel_10, got ${centerGapNormal / metrics.safeWidth}",
+            centerGapNormal / metrics.safeWidth >= 0.55f,
+        )
 
-        // Fallback touch-zone steering symmetry
-        val safeL = metrics.safeLeft
-        val safeR = metrics.safeRight
+        // Normal: Brake inboard-left, Boost inboard-right
+        assertTrue("Normal EDGE_STEER brake sits left of center", normal.btnBrake.centerX < normal.safeBounds.centerX)
+        assertTrue("Normal EDGE_STEER boost sits right of center", normal.btnBoost.centerX > normal.safeBounds.centerX)
+        assertEquals(12f, normal.btnBrake.x - normal.btnLeft.right, 0.01f)
+        assertEquals(12f, normal.btnRight.x - normal.btnBoost.right, 0.01f)
+
+        // Swapped: Left/Right screen edges NEVER invert; only inboard Brake/Boost trade sides
+        assertEquals(normal.btnLeft, swapped.btnLeft)
+        assertEquals(normal.btnRight, swapped.btnRight)
+        assertTrue("Swapped EDGE_STEER boost sits left of center", swapped.btnBoost.centerX < swapped.safeBounds.centerX)
+        assertTrue("Swapped EDGE_STEER brake sits right of center", swapped.btnBrake.centerX > swapped.safeBounds.centerX)
+        assertEquals(12f, swapped.btnBoost.x - swapped.btnLeft.right, 0.01f)
+        assertEquals(12f, swapped.btnRight.x - swapped.btnBrake.right, 0.01f)
+
+        // Verify swapped EDGE_STEER keeps >= 8 gap and stays inside safeBounds across viewports
+        for ((name, vp) in testViewports) {
+            val l = NeonApexUiControls.computeLayout(vp, showDebugChrome = true, controlLayout = ControlLayout.EDGE_STEER, swapControls = true)
+            val pads = l.hudBottomPadSpecs()
+            for (p in pads) {
+                assertTrue("[$name] ${p.id} escapes safeBounds", p.rect.isInside(l.safeBounds))
+                assertTrue("[$name] inspector gap to ${p.id} < 8", l.inspectorPanel.edgeGapTo(p.rect) >= NeonApexUiControls.MIN_CONTROL_GAP - 0.01f)
+            }
+            for (i in pads.indices) {
+                for (j in i + 1 until pads.size) {
+                    assertFalse("[$name] ${pads[i].id} overlaps ${pads[j].id}", pads[i].rect.overlaps(pads[j].rect))
+                    assertTrue("[$name] gap ${pads[i].id}-${pads[j].id} < 8", pads[i].rect.edgeGapTo(pads[j].rect) >= NeonApexUiControls.MIN_CONTROL_GAP - 0.01f)
+                }
+            }
+        }
+
+        // Split-edge steering hit zones (including outer bezel forgiveness)
         val safeB = metrics.safeBottom
         val safeH = metrics.safeHeight
-        val safeW = metrics.safeWidth
         val midY = safeB + safeH * 0.25f
+        assertEquals(-1f, SteerInputMapper.mapEdgeTouchSteer(0f, midY, safeB, safeH, normal.btnLeft.right, normal.btnRight.x), 0f)
+        assertEquals(-1f, SteerInputMapper.mapEdgeTouchSteer(normal.btnLeft.centerX, midY, safeB, safeH, normal.btnLeft.right, normal.btnRight.x), 0f)
+        assertEquals(0f, SteerInputMapper.mapEdgeTouchSteer(metrics.safeCenterX, midY, safeB, safeH, normal.btnLeft.right, normal.btnRight.x), 0f)
+        assertEquals(1f, SteerInputMapper.mapEdgeTouchSteer(normal.btnRight.centerX, midY, safeB, safeH, normal.btnLeft.right, normal.btnRight.x), 0f)
+        assertEquals(1f, SteerInputMapper.mapEdgeTouchSteer(metrics.worldWidth, midY, safeB, safeH, normal.btnLeft.right, normal.btnRight.x), 0f)
+        assertEquals(0f, SteerInputMapper.mapEdgeTouchSteer(normal.btnLeft.centerX, safeB + safeH * 0.70f, safeB, safeH, normal.btnLeft.right, normal.btnRight.x), 0f)
 
+        // Legacy fallback touch-zone steering symmetry still verified for DRAG_SLIDER safety
+        val safeL = metrics.safeLeft
+        val safeR = metrics.safeRight
+        val safeW = metrics.safeWidth
         assertEquals(-1f, SteerInputMapper.mapFallbackTouchSteer(safeL + safeW * 0.10f, midY, safeL, safeR, safeB, safeH, swapControls = false), 0f)
         assertEquals(1f, SteerInputMapper.mapFallbackTouchSteer(safeL + safeW * 0.33f, midY, safeL, safeR, safeB, safeH, swapControls = false), 0f)
         assertEquals(0f, SteerInputMapper.mapFallbackTouchSteer(safeL + safeW * 0.70f, midY, safeL, safeR, safeB, safeH, swapControls = false), 0f)
-
         assertEquals(-1f, SteerInputMapper.mapFallbackTouchSteer(safeR - safeW * 0.33f, midY, safeL, safeR, safeB, safeH, swapControls = true), 0f)
         assertEquals(1f, SteerInputMapper.mapFallbackTouchSteer(safeR - safeW * 0.10f, midY, safeL, safeR, safeB, safeH, swapControls = true), 0f)
         assertEquals(0f, SteerInputMapper.mapFallbackTouchSteer(safeL + safeW * 0.10f, midY, safeL, safeR, safeB, safeH, swapControls = true), 0f)
+    }
+
+    @Test
+    fun edgeSteerGuideChevronMeetsUiContrastOverNightAndDaytimeSurfaces() {
+        val white = Triple(1f, 1f, 1f)
+        val nightBg = Triple(0.043f, 0.063f, 0.125f) // #0B1020
+        val textPrimary = Triple(0.973f, 0.980f, 0.988f) // #F8FAFC
+        val accentCyan = Triple(0.133f, 0.827f, 0.933f) // #22D3EE
+        val gAlpha = EdgeSteerGuideState.INITIAL_ALPHA
+
+        // Night track backing composite (0.34 * 0.42 = 0.143 fill over dark highway)
+        val nightBacking = compositeOver(nightBg, gAlpha * 0.42f, nightBg)
+        val nightChev = compositeOver(textPrimary, (gAlpha * 1.75f).coerceAtMost(0.78f), nightBacking)
+        assertTrue(
+            "Night edge steer chevron contrast ${contrastRatioRgb(nightChev, nightBacking)} < 3.0",
+            contrastRatioRgb(nightChev, nightBacking) >= 3.0,
+        )
+
+        // Bright daytime Solar Sprint backing composite (0.34 * 2.15 = 0.731 dark navy over white sky)
+        val dayBacking = compositeOver(nightBg, (gAlpha * 2.15f).coerceAtMost(0.76f), white)
+        val dayChev = compositeOver(textPrimary, (gAlpha * 2.8f).coerceAtMost(0.95f), dayBacking)
+        val dayRail = compositeOver(accentCyan, (gAlpha * 2.8f).coerceAtMost(0.95f), dayBacking)
+        assertTrue(
+            "Daytime edge steer chevron contrast ${contrastRatioRgb(dayChev, dayBacking)} < 3.0",
+            contrastRatioRgb(dayChev, dayBacking) >= 3.0,
+        )
+        assertTrue(
+            "Daytime edge steer rail contrast ${contrastRatioRgb(dayRail, dayBacking)} < 3.0",
+            contrastRatioRgb(dayRail, dayBacking) >= 3.0,
+        )
     }
 
     private fun compositeOver(fg: Triple<Float, Float, Float>, alpha: Float, bg: Triple<Float, Float, Float>): Triple<Float, Float, Float> =
